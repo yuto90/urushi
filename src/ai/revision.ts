@@ -30,6 +30,7 @@ export function prepareEdit(revision: Revision, instruction: string): EditReques
 export function revisionPrompt(edit: EditRequest, yaml: string, background: BackgroundPlan = { kind: 'keep' }) {
   const { base, target, instruction } = edit;
   let scope = '資料全体を指示に沿って編集し、完全な deck.yaml を返してください。棒グラフなど同一の要素の識別子と元のデータは指示がない限り保ってください。';
+  if (target.kind === 'deck' && background.kind === 'ai') scope += ' 背景だけの変更ならタイトルと本文、スライドの順序を保ってください。';
   if (target.kind === 'slide') scope = `${target.index + 1}枚目のみを編集し、1枚分の YAML マッピング（type を含む）だけを返してください。`;
   if (target.kind === 'transition') {
     const from = base.slides[target.index - 1].title;

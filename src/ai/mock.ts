@@ -118,7 +118,7 @@ function fixMockYaml(currentYaml: string, errorsJson: string): string {
   return stringify(deck);
 }
 
-function mockEdit({ base, target, instruction }: EditRequest) {
+function mockEdit({ base, target, instruction }: EditRequest, editingBackground: boolean) {
   const copy = structuredClone(base);
   const text = (instruction.match(/[「『](.+?)[」』]/)?.[1] ?? instruction).slice(0, 26);
   if (target.kind === 'transition') {
@@ -128,6 +128,7 @@ function mockEdit({ base, target, instruction }: EditRequest) {
     return stringify({ ...timing, headlineDelay: /早|速/.test(instruction)
       ? Math.max(0, timing.headlineDelay - 0.65) : Math.min(6, Math.round((timing.headlineDelay + 0.85) * 100) / 100) });
   }
+  if (editingBackground && target.kind === 'deck' && !/タイトル|題名|見出し|title|headline/i.test(instruction)) return stringify(copy);
   const slide = copy.slides[target.kind === 'slide' ? target.index : 0];
   if (slide.type === 'chart') slide.headline = text;
   else slide.title = text;
@@ -152,7 +153,7 @@ export class MockProvider implements AiProvider {
   model = 'mock';
 
   async complete(request: AiCompleteRequest): Promise<string> {
-    let text = request.edit ? mockEdit(request.edit) : await this.generate(request);
+    let text = request.edit ? mockEdit(request.edit, request.backgroundMode === 'ai') : await this.generate(request);
     const overview = request.edit?.instruction ?? request.prompt.match(/(?:作成してほしいスライド概要|元の概要):\n([^]*?)(?:\n現在のdeck.yaml:|$)/)?.[1] ?? '';
     if (request.backgroundMode === 'ai' || (request.backgroundMode === 'auto' && requestsArt(overview))) {
       const { slides, ...rest } = parse(text) as Deck;

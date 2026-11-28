@@ -116,3 +116,15 @@ test('only a visual deck-wide request unlocks existing artwork', async () => {
   assert.equal(planBackground('auto', instruction, { base, target, instruction }).kind, 'ai');
   assert.equal(planBackground('auto', instruction, { base, target: { kind: 'slide', index: 0 }, instruction }).kind, 'keep');
 });
+
+test('a background-only revision changes the artwork and keeps the mock deck content', async () => {
+  const { MockProvider } = await import('../dist/ai/mock.js');
+  const dir = await out(), deckPath = join(dir, 'source.yaml');
+  await writeFile(deckPath, stringify({ ...source, background: { preset: 'grid' } }));
+  const result = await fixExistingDeck({ provider: new MockProvider(), overview: '背景だけを波紋に変更',
+    deckPath, outDir: dir, target: { kind: 'deck' }, maxIterations: 1 });
+  assert.ok(result.ok);
+  const { background, ...content } = parse(await readFile(result.deckPath, 'utf8'));
+  assert.match(background.html, /gradient/);
+  assert.deepEqual(content, source);
+});

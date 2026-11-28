@@ -12,7 +12,7 @@ export type BackgroundPlan = { kind: 'keep'; value?: DeckBackground } | { kind: 
 export function requestsArt(instruction: string) {
   const keep = /(?:背景|地色|backdrop|background).{0,12}(?:そのまま|維持|変えず|変えない|変更せず|unchanged|as is)|(?:keep|preserve|retain) (?:the )?(?:current |existing )?(?:background|backdrop)|(?:do not|don't) change (?:the )?background/i;
   const context = /(?:研究|開発|事業|企画|導入|社会|時代|歴史|提案|計画|プロジェクト)の?背景(?:を|について|と)|背景(?:情報|事情|知識|説明|[」』])|背景(?:の|を).{0,10}(?:説明|経緯|解説|紹介|要約|整理|節|見出し|文章)|background (?:of|on|information|context|section)/i;
-  const visual = /背景(?:色|画像|デザイン|模様|は|を|に|で|とし|[:：])|(?:の|な)背景(?:$|[\s。])|地色|壁紙|バックグラウンド|バックドロップ|\b(?:backgrounds?|backdrops?)\b/i;
+  const visual = /背景(?:色|画像|デザイン|模様|だけ|のみ|は|を|に|で|とし|[:：])|(?:の|な)背景(?:$|[\s。])|地色|壁紙|バックグラウンド|バックドロップ|\b(?:backgrounds?|backdrops?)\b/i;
   const canvas = /(?:全ページ|全スライド|スライド全体|全面).{0,32}(?:敷|あしら|散りばめ)|(?:模様|グラデーション|波紋|テクスチャ|パターン)を(?:敷|あしら)/;
   return instruction.split(/[。、，！？!?\n;]/).some((part) => (visual.test(part) || canvas.test(part)) && !keep.test(part) && !context.test(part));
 }
