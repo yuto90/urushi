@@ -10,6 +10,18 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
+export class ProjectUpdated extends Error {
+  constructor(readonly latest: Project) {
+    super(`別のタブで v${latest.versions.length} が追加されました。版を確認して、送信または復元をやり直してください。`);
+  }
+}
+
+function versionError(stored: Project | undefined, expected: number) {
+  if ((stored?.versions.length ?? 0) === expected) return;
+  if (stored && expected > 0 && stored.versions.length > expected) return new ProjectUpdated(stored);
+  return new Error('保存先の資料が変わりました。「最近の資料」から開き直してください');
+}
+
 export const storage = {
   async list(): Promise<Project[]> {
     const db = await database();
@@ -20,18 +32,33 @@ export const storage = {
       tx.onabort = () => { db.close(); reject(tx.error); };
     });
   },
+  async checkVersion(project: Project) {
+    const db = await database();
+    return new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('projects');
+      const req = tx.objectStore('projects').get(project.id);
+      tx.oncomplete = () => {
+        db.close();
+        const error = versionError(req.result, project.versions.length);
+        if (error) reject(error); else resolve();
+      };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    });
+  },
   async save(project: Project, expectedVersions: number) {
     const db = await database();
     return new Promise<void>((resolve, reject) => {
       const tx = db.transaction('projects', 'readwrite');
       const table = tx.objectStore('projects');
       const existing = table.get(project.id);
+      let conflict: Error | undefined;
       existing.onsuccess = () => {
-        if ((existing.result?.versions.length ?? 0) !== expectedVersions) { tx.abort(); return; }
+        conflict = versionError(existing.result, expectedVersions);
+        if (conflict) { tx.abort(); return; }
         table.put(project);
       };
       tx.oncomplete = () => { db.close(); resolve(); };
-      tx.onabort = () => { db.close(); reject(tx.error ?? new Error('別のタブで更新されました。「最近の資料」から開き直してください')); };
+      tx.onabort = () => { db.close(); reject(conflict ?? tx.error); };
     });
   },
 };
