@@ -522,3 +522,34 @@ test('retry reads the completed revision before starting another generation', as
   assert.deepEqual(reads.slice(-3, -1), [missing, missing]);
   assert.notEqual(reads.at(-1), missing);
 });
+
+test('native touch presentation can go back without leaving the stage', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.goto(base);
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  await page.locator('.thumb').nth(1).tap();
+  await page.getByRole('button', { name: 'この1枚を修正' }).tap();
+  const draft = page.getByRole('textbox', { name: '修正の依頼' });
+  await draft.fill('発表が終わったら相談件数を確認する');
+  const present = page.getByRole('button', { name: '全画面で発表' });
+  const stage = page.getByRole('dialog', { name: 'スライド発表' });
+  await present.tap();
+  await page.waitForFunction(() => Boolean(document.fullscreenElement));
+  await stage.getByRole('button', { name: '次の節目' }).tap({ timeout: 3000 });
+  await stage.getByText('3 / 5', { exact: true }).waitFor();
+  await stage.getByRole('button', { name: '前の節目' }).tap();
+  await stage.getByText('2 / 5', { exact: true }).waitFor();
+  assert.equal(await stage.evaluate(el => el === document.fullscreenElement), true);
+  await page.evaluate(() => document.exitFullscreen());
+  await stage.waitFor({ state: 'hidden' });
+  assert.equal(await draft.inputValue(), '発表が終わったら相談件数を確認する');
+
+  await present.tap();
+  await stage.getByRole('button', { name: '編集に戻る' }).tap();
+  await stage.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.fullscreenElement === null), true);
+  assert.equal(await page.locator('.page-controls span').innerText(), '2 / 5');
+});
