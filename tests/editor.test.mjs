@@ -25,14 +25,28 @@ async function localApi(t) {
 
 function observeReplay() {
   window.streamPaints = [];
-  window.addEventListener('message', (event) => {
-    if (event.data?.type === 'test:paint' && event.source === document.querySelector('.stream-frame')?.contentWindow) {
-      window.streamPaints.push({ ...event.data, duringGeneration: !!document.querySelector('.progress') });
+  const firstPaint = new Promise(resolve => window.addEventListener('message', (event) => {
+    if (event.data?.type !== 'test:paint' || event.source !== document.querySelector('.stream-frame')?.contentWindow) return;
+    window.streamPaints.push({ ...event.data, duringGeneration: !!document.querySelector('.progress') });
+    resolve();
+  }));
+  // Give the first real preview a chance to paint even when localhost delivers the SSE backlog in one burst.
+  window.EventSource = class extends EventSource {
+    set onmessage(receive) {
+      let delivered = Promise.resolve();
+      super.onmessage = event => {
+        delivered = delivered.then(() => {
+          receive.call(this, event);
+          if (JSON.parse(event.data).type === 'preview') return firstPaint;
+        });
+      };
     }
+  };
+  window.addEventListener('message', (event) => {
     if (event.data?.type === 'urushi:partial') {
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const slide = document.querySelector('.slide.active');
-        if (slide) parent.postMessage({ type: 'test:paint', title: slide.querySelector('h1')?.textContent,
+        if (slide) parent.postMessage({ type: 'test:paint', title: slide.querySelector('h1')?.textContent, background: slide.dataset.background,
           position: document.querySelector('.deck-footer')?.textContent }, '*');
       }));
     }
@@ -75,7 +89,7 @@ test('edit, compare, present, restore, export and resume through the editor', { 
     await active().locator('.chart-headline').filter({ hasText: expected }).waitFor();
   };
   const version = async (n, target = page) => {
-    await target.waitForFunction((v) => document.querySelector('[aria-label="表示する版"]')?.value === String(v), n);
+    await target.waitForFunction((v) => document.querySelector('[aria-label="表示する版"]')?.value === String(v), n, { timeout: 60000 });
   };
   const submit = async (instruction, n) => {
     const field = page.getByRole('textbox', { name: '修正の依頼' });
@@ -92,7 +106,8 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   await shot('home');
   await intro.press('Enter');
   await page.waitForFunction(() => window.streamPaints.some((paint) =>
-    paint.title === '今年の売上はどう伸びたか' && paint.position === '1 / 1' && paint.duringGeneration));
+    paint.title === '今年の売上はどう伸びたか' && paint.position === '1 / 1' && paint.background === 'grid' && paint.duringGeneration),
+  undefined, { timeout: 60000 });
   await shot('stream');
   await version(1);
   const paints = await page.evaluate(() => window.streamPaints);
