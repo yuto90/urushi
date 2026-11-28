@@ -162,10 +162,21 @@ export const deckRuntimeJs = `
     if (event.key === 'Home') { event.preventDefault(); go(0); }
     if (event.key === 'End') { event.preventDefault(); go(slides.length - 1); }
   });
+  var pressedPointerType;
+  document.addEventListener('pointerdown', function (event) {
+    pressedPointerType = event.pointerType;
+  }, { passive: true });
   document.addEventListener('click', function (event) {
+    // WebKit can report a touch tap as a mouse click after its touch pointerdown.
+    var pointerType = pressedPointerType || event.pointerType;
+    pressedPointerType = undefined;
     if (params.has('print') || isControlEvent(event)) return;
     var x = event.clientX || 0;
     if (x > window.innerWidth * 0.72) next();
+    else if (window.parent === window && current > 0 && event.detail > 0 && x < window.innerWidth * 0.28) {
+      var touch = pointerType ? pointerType === 'touch' : window.matchMedia('(pointer: coarse)').matches;
+      if (touch) prev();
+    }
   });
   if (stage && !params.has('print')) new ResizeObserver(scaleDeck).observe(stage);
   window.addEventListener('message', function (event) {

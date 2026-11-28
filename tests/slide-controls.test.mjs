@@ -38,3 +38,36 @@ test('interactive slide content gets its native click and keyboard actions', asy
   await page.keyboard.press('Space');
   assert.equal(await position.textContent(), '2 / 2');
 });
+
+test('a standalone touch reader can return to the previous slide without a keyboard', async (t) => {
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const html = renderDeckHtml({ meta: { title: '月報' }, slides: [
+    { type: 'conclusion', title: '概要', conclusion: '相談の内訳を確認する' },
+    { type: 'custom', title: '内訳', html: '<details style="position:absolute;left:4%;top:30%"><summary>説明</summary><p>管理者44件</p></details>' },
+  ] }, []);
+  const viewport = { width: 390, height: 844 };
+  const touch = await browser.newPage({ viewport, isMobile: true, hasTouch: true });
+  await touch.setContent(html);
+  await touch.touchscreen.tap(343, 420);
+  const position = touch.locator('.deck-footer');
+  assert.equal(await position.textContent(), '2 / 2');
+  await touch.locator('summary').tap();
+  assert.equal(await touch.getByText('管理者44件').isVisible(), true);
+  assert.equal(await position.textContent(), '2 / 2');
+  await touch.touchscreen.tap(47, 420);
+  assert.equal(await position.textContent(), '1 / 2');
+  await touch.mouse.click(343, 420);
+  await touch.mouse.click(47, 420);
+  assert.equal(await position.textContent(), '2 / 2');
+  // WebKit sends a touch pointerdown followed by a compatibility mouse click.
+  await touch.locator('body').dispatchEvent('pointerdown', { pointerType: 'touch' });
+  await touch.locator('body').dispatchEvent('click', { pointerType: 'mouse', clientX: 47, detail: 1 });
+  assert.equal(await position.textContent(), '1 / 2');
+
+  const mouse = await browser.newPage({ viewport });
+  await mouse.setContent(html);
+  await mouse.mouse.click(343, 420);
+  await mouse.mouse.click(47, 420);
+  assert.equal(await mouse.locator('.deck-footer').textContent(), '2 / 2');
+});
