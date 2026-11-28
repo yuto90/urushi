@@ -1,0 +1,68 @@
+{
+  "fixture": "docs/qa/bar-chart-labels/support-review.json",
+  "starting_version": "3枚目の見出しを「問い合わせの3割は請求書の発行」に修正し、v2をバックアップから開く",
+  "request": "見出しを「請求書の再発行は64件」に変更",
+  "provider": "local mock",
+  "trace": [
+    {
+      "viewport": "1440x900",
+      "before": {
+        "completed_job": "b3c90ba8-9cac-4d2d-aac2-5ca06a57bdf6",
+        "server_state": "done",
+        "initial_yaml_still_readable": 200,
+        "requests": [
+          {"method": "POST", "path": "/api/generate", "result": 202, "count": 1},
+          {"method": "GET", "path": "/api/jobs/b3c90ba8-9cac-4d2d-aac2-5ca06a57bdf6/yaml", "result": "dropped", "count": 7},
+          {"method": "POST", "path": "/api/generate", "result": 202, "count": 1},
+          {"method": "GET", "path": "/api/jobs/a5b08e09-03ea-4635-82ba-cf15c8fbe095/yaml", "result": 200, "count": 1}
+        ],
+        "generation_count": 2,
+        "saved_versions": 3,
+        "changed_slide_numbers": [3]
+      },
+      "after": {
+        "completed_job": "67735a45-303c-4276-95d5-e40e7bcbd7bb",
+        "server_state": "done",
+        "initial_yaml_still_readable": 200,
+        "requests": [
+          {"method": "POST", "path": "/api/generate", "result": 202, "count": 1},
+          {"method": "GET", "path": "/api/jobs/67735a45-303c-4276-95d5-e40e7bcbd7bb/yaml", "result": "dropped", "count": 7},
+          {"method": "GET", "path": "/api/jobs/67735a45-303c-4276-95d5-e40e7bcbd7bb/yaml", "result": 200, "count": 1}
+        ],
+        "generation_count": 1,
+        "saved_versions": 3,
+        "changed_slide_numbers": [3]
+      }
+    },
+    {
+      "viewport": "390x844",
+      "before": {
+        "completed_job": "5da380d4-e9d6-413c-b2e3-eb0273322c8d",
+        "server_state": "done",
+        "initial_yaml_still_readable": 200,
+        "requests": [
+          {"method": "POST", "path": "/api/generate", "result": 202, "count": 1},
+          {"method": "GET", "path": "/api/jobs/5da380d4-e9d6-413c-b2e3-eb0273322c8d/yaml", "result": "dropped", "count": 6},
+          {"method": "POST", "path": "/api/generate", "result": 202, "count": 1},
+          {"method": "GET", "path": "/api/jobs/852763ba-efc2-4be7-8cd9-17e84033fe57/yaml", "result": 200, "count": 1}
+        ],
+        "generation_count": 2,
+        "saved_versions": 3,
+        "changed_slide_numbers": [3]
+      },
+      "after": {
+        "completed_job": "b7092d49-58da-446f-95bc-45326499aa9b",
+        "server_state": "done",
+        "initial_yaml_still_readable": 200,
+        "requests": [
+          {"method": "POST", "path": "/api/generate", "result": 202, "count": 1},
+          {"method": "GET", "path": "/api/jobs/b7092d49-58da-446f-95bc-45326499aa9b/yaml", "result": "dropped", "count": 6},
+          {"method": "GET", "path": "/api/jobs/b7092d49-58da-446f-95bc-45326499aa9b/yaml", "result": 200, "count": 1}
+        ],
+        "generation_count": 1,
+        "saved_versions": 3,
+        "changed_slide_numbers": [3]
+      }
+    }
+  ]
+}

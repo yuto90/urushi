@@ -468,3 +468,57 @@ test('a generation response preserves the next request being written and its sli
     });
   }
 });
+
+test('retry reads the completed revision before starting another generation', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(base);
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  await page.locator('.thumb').nth(2).click();
+  const edit = page.getByRole('button', { name: 'この1枚を修正' });
+  const field = page.getByRole('textbox', { name: '修正の依頼' });
+  const send = page.getByRole('button', { name: '送信' });
+  let generations = 0;
+  page.on('request', req => { if (new URL(req.url()).pathname === '/api/generate') generations++; });
+  let status = 503;
+  let missing;
+  const reads = [];
+  await page.route('**/api/jobs/*/yaml', route => {
+    const url = route.request().url();
+    reads.push(url);
+    const failure = url === missing ? 404 : status;
+    return failure ? route.fulfill({ status: failure, json: { error: '結果を取得できません' } }) : route.continue();
+  });
+  const fail = async () => {
+    const response = page.waitForResponse('**/api/jobs/*/yaml');
+    await send.click();
+    await response;
+    await page.getByRole('alert').waitFor();
+  };
+  await edit.click();
+  await field.fill('見出しを「請求書の再発行は64件」に変更');
+  await fail();
+  assert.equal(generations, 1);
+  status = 403;
+  await fail();
+  assert.equal(generations, 1, 'denied access must not start a new generation');
+  status = 0;
+  await send.click();
+  await page.frameLocator('.deck-frame').getByRole('heading', { name: '請求書の再発行は64件' }).waitFor();
+  assert.equal(generations, 1);
+  assert.equal(new Set(reads).size, 1);
+
+  await edit.click();
+  await field.fill('見出しを「管理者からの依頼は44件」に変更');
+  status = 503;
+  await fail();
+  missing = reads.at(-1);
+  status = 0;
+  await send.click();
+  await page.frameLocator('.deck-frame').getByRole('heading', { name: '管理者からの依頼は44件' }).waitFor();
+  assert.equal(generations, 3, 'a missing completed job needs one replacement');
+  assert.deepEqual(reads.slice(-3, -1), [missing, missing]);
+  assert.notEqual(reads.at(-1), missing);
+});
