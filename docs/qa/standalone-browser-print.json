@@ -1,0 +1,149 @@
+{
+  "operation": "Open the downloaded HTML offline, navigate with physical arrow keys, press Ctrl+P, select Save as PDF, confirm the native Save File dialog, open the PDF, then navigate from the original slide.",
+  "browser": "Chromium 156 on isolated Linux/X11",
+  "files": [
+    {
+      "file": "annual",
+      "start": 1,
+      "window": [
+        1440,
+        900
+      ],
+      "before": {
+        "pages": 6,
+        "completeChartHeadings": 1,
+        "finalBreakdownOnOnePage": false,
+        "matchedEditorChartContent": 0,
+        "returnKeys": [
+          1,
+          2,
+          1
+        ],
+        "externalRequests": 0
+      },
+      "after": {
+        "pages": 3,
+        "completeChartHeadings": 3,
+        "finalBreakdownOnOnePage": true,
+        "matchedEditorChartContent": 3,
+        "returnKeys": [
+          1,
+          2,
+          1
+        ],
+        "externalRequests": 0
+      }
+    },
+    {
+      "file": "annual",
+      "start": 3,
+      "window": [
+        398,
+        844
+      ],
+      "before": {
+        "pages": 6,
+        "completeChartHeadings": 1,
+        "finalBreakdownOnOnePage": false,
+        "matchedEditorChartContent": 0,
+        "returnKeys": [
+          3,
+          2,
+          3
+        ],
+        "externalRequests": 0
+      },
+      "after": {
+        "pages": 3,
+        "completeChartHeadings": 3,
+        "finalBreakdownOnOnePage": true,
+        "matchedEditorChartContent": 3,
+        "returnKeys": [
+          3,
+          2,
+          3
+        ],
+        "externalRequests": 0
+      }
+    },
+    {
+      "file": "monthly",
+      "start": 1,
+      "window": [
+        1440,
+        900
+      ],
+      "before": {
+        "pages": 10,
+        "completeChartHeadings": 1,
+        "finalBreakdownOnOnePage": false,
+        "matchedEditorChartContent": 0,
+        "returnKeys": [
+          1,
+          2,
+          1
+        ],
+        "externalRequests": 0
+      },
+      "after": {
+        "pages": 5,
+        "completeChartHeadings": 3,
+        "finalBreakdownOnOnePage": true,
+        "matchedEditorChartContent": 3,
+        "returnKeys": [
+          1,
+          2,
+          1
+        ],
+        "externalRequests": 0
+      }
+    },
+    {
+      "file": "monthly",
+      "start": 4,
+      "window": [
+        398,
+        844
+      ],
+      "before": {
+        "pages": 10,
+        "completeChartHeadings": 1,
+        "finalBreakdownOnOnePage": false,
+        "matchedEditorChartContent": 0,
+        "returnKeys": [
+          4,
+          5,
+          4
+        ],
+        "externalRequests": 0
+      },
+      "after": {
+        "pages": 5,
+        "completeChartHeadings": 3,
+        "finalBreakdownOnOnePage": true,
+        "matchedEditorChartContent": 3,
+        "returnKeys": [
+          4,
+          5,
+          4
+        ],
+        "externalRequests": 0
+      }
+    }
+  ],
+  "printMedia": [
+    {
+      "phase": "before",
+      "browserCases": 12,
+      "chartsPerPrint": 1
+    },
+    {
+      "phase": "after",
+      "browserCases": 12,
+      "chartsPerPrint": 3
+    }
+  ],
+  "mixedChartNavigationCases": 15,
+  "unchangedEditorExportPageImages": 52,
+  "modelRequests": 0
+}
