@@ -10,6 +10,8 @@ import { accessSession, login, takeDraft } from './hosted';
 import './styles.css';
 
 const entire = { kind: 'deck' } as const;
+interface Draft { text: string; target: Target }
+const emptyDraft: Draft = { text: '', target: entire };
 const hosted = import.meta.env.MODE === 'pages';
 const examples = ['年間売上を3つの節目で', '新規事業の提案を5枚で', 'プロジェクトの進捗報告'];
 const phases = { yaml: 'YAML を生成', build: 'HTML をビルド', check: 'レイアウトを検証', fix: '検証結果をもとに自己修正' };
@@ -27,20 +29,20 @@ function App() {
   const [deck, setDeck] = useState<Preview>();
   const [playback, setPlayback] = useState<Playback>();
   const [index, setIndex] = useState(0);
-  const [target, setTarget] = useState<Target>(entire);
-  const [text, setText] = useState(() => hosted ? takeDraft() : '');
+  const [draft, setDraft] = useState<Draft>(() => ({ text: hosted ? takeDraft() : '', target: entire }));
+  const { text, target } = draft;
   const [expires, setExpires] = useState<number>();
   const [provider, setProvider] = useState<Provider>('vertex-gemini');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState('');
-  const [pending, setPending] = useState<Message>();
+  const [attempt, setAttempt] = useState<Message>();
   const [steps, setSteps] = useState<string[]>([]);
   const [chars, setChars] = useState(0);
   const partials = useRef<string[]>([]);
   const locked = useRef(false);
   const cache = useRef(new Map<string, Preview>());
-  const drafts = useRef(new Map<string, { text: string; target: Target }>());
+  const drafts = useRef(new Map<string, Draft>());
   const upload = useRef<HTMLInputElement>(null);
   const exportMenu = useRef<HTMLDetailsElement>(null);
   const endChat = useRef<HTMLDivElement>(null);
@@ -72,17 +74,17 @@ function App() {
       window.removeEventListener('pageshow', restorePage);
     };
   }, [expires]);
-  useEffect(() => { endChat.current?.scrollIntoView({ block: 'nearest' }); }, [pending, steps, project]);
+  useEffect(() => { endChat.current?.scrollIntoView({ block: 'nearest' }); }, [attempt, steps, project]);
   useEffect(() => {
     if (!project) return;
     const key = project.id + ':' + version;
-    if (text) drafts.current.set(key, { text, target });
+    if (draft.text) drafts.current.set(key, draft);
     else drafts.current.delete(key);
-  }, [project, version, text, target]);
+  }, [project, version, draft]);
 
   async function perform(work: () => Promise<void>) {
     if (locked.current) return;
-    locked.current = true; setBusy(true); setError('');
+    locked.current = true; setBusy(true); setError(''); setAttempt(undefined);
     try { await work(); } catch (err) {
       if (err instanceof ProjectUpdated) remember(err.latest);
       setError(err instanceof Error ? err.message : String(err));
@@ -116,9 +118,8 @@ function App() {
   }
   async function open(doc: Project, number: number, at = 0) {
     const media = await mediaFor(doc, number);
-    const draft = drafts.current.get(doc.id + ':' + number);
     setProject(doc); setVersion(number); setEditing(true);
-    setText(draft?.text ?? ''); setTarget(draft?.target ?? entire); show(media, at);
+    setDraft(drafts.current.get(doc.id + ':' + number) ?? emptyDraft); show(media, at);
   }
   function openChatVersion(number: number) {
     if (!project) return;
@@ -128,7 +129,7 @@ function App() {
   function home() {
     drafts.current.clear();
     cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
-    setPlayback(undefined); setText(''); setTarget(entire); setError(''); setPending(undefined);
+    setPlayback(undefined); setDraft(emptyDraft); setError(''); setAttempt(undefined);
     if (!hosted) storage.list().then(setRecent).catch((err) => setError(String(err)));
   }
   function send() {
@@ -139,8 +140,10 @@ function App() {
       if (!hosted && project) await storage.checkVersion(project);
       const next = (project?.versions.length ?? 0) + 1;
       const user: Message = { role: 'user', text: instruction, version: next, scope: targetLabel(target, deck) };
-      setPending(user); setSteps([]); setChars(0); setEditing(true);
-      setText((draft) => draft === text ? '' : draft);
+      setAttempt(user); setSteps([]); setChars(0); setEditing(true);
+      // Only settle the cleared composer if the user has not begun another request.
+      const cleared: Draft = { text: '', target };
+      setDraft(current => current === draft ? cleared : current);
       try {
         const result = await generate({ overview: instruction, provider, yaml: activeVersion?.yaml,
           target: activeVersion ? target : undefined }, (event) => {
@@ -164,14 +167,15 @@ function App() {
         };
         if (!hosted) await storage.save(doc, next - 1);
         cache.current.set(doc.id + ':' + next, result.preview);
-        remember(doc); setVersion(next); setTarget(entire);
+        if (project) drafts.current.delete(project.id + ':' + version);
+        remember(doc); setVersion(next); setAttempt(undefined); setDraft(current => current === cleared ? emptyDraft : current);
         show(result.preview, target.kind === 'deck' ? (project ? index : 0) : target.index);
       } catch (err) {
-        setText(instruction);
+        setDraft(current => current === cleared ? draft : current);
         if (deck) show(deck, index);
         else { setDeck(undefined); setPlayback(undefined); }
         throw err;
-      } finally { setPending(undefined); setSteps([]); }
+      } finally { setSteps([]); }
     });
   }
   function restore() {
@@ -184,7 +188,7 @@ function App() {
         messages: [...project.messages, { role: 'assistant', version: next, text: `v${version} を復元しました。` }] };
       if (!hosted) await storage.save(doc, latest);
       cache.current.set(doc.id + ':' + next, deck);
-      remember(doc); setVersion(next); setText(''); setTarget(entire); show(deck, index);
+      remember(doc); setVersion(next); setDraft(emptyDraft); show(deck, index);
     });
   }
   function loadBackup(file?: File) {
@@ -194,8 +198,7 @@ function App() {
       const doc = { ...readBackup(await file.text()), id: crypto.randomUUID(), updatedAt: new Date().toISOString() };
       const media = await mediaFor(doc, doc.versions.length);
       if (!hosted) await storage.save(doc, 0);
-      remember(doc); setVersion(doc.versions.length); setTarget(entire);
-      setText(''); setEditing(true); show(media, 0);
+      remember(doc); setVersion(doc.versions.length); setDraft(emptyDraft); setEditing(true); show(media, 0);
     });
   }
   function exportFile(format: string) {
@@ -215,8 +218,9 @@ function App() {
     });
   }
   function edit(scope: Target) {
-    setTarget(scope); document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus();
+    setDraft(current => ({ ...current, target: scope })); document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus();
   }
+  function setText(text: string) { setDraft(current => ({ ...current, text })); }
   const comparison = activeVersion?.target.kind === 'transition' ? { parent: activeVersion.parent, version, index: activeVersion.target.index } : undefined;
   function compare(before: boolean) {
     if (!comparison || !project || !deck) return;
@@ -259,11 +263,11 @@ function App() {
           <FileText size={17}/><strong>{doc.title}</strong><small>v{doc.versions.length}</small><ChevronRight size={15}/></button>)}</section>}
     </div></main> : <main className="workspace">
       <section className="chat-pane" aria-label="チャット"><h2 className="chat-title"><MessageSquare size={17}/>チャット</h2>
-        <div className="messages" role="log">{[...(project?.messages ?? []), ...(pending ? [pending] : [])].map((msg, i) =>
+        <div className="messages" role="log">{[...(project?.messages ?? []), ...(attempt ? [attempt] : [])].map((msg, i) =>
           <div className={'message ' + msg.role} key={i}>{msg.role === 'assistant' && <span className="assistant-icon"><Layers2 size={15}/></span>}
             <div>{msg.scope && <small>{msg.scope}</small>}<p>{msg.text}</p>{msg.role === 'assistant' &&
             <button disabled={busy} className="version-link" onClick={() => openChatVersion(msg.version)}>v{msg.version} を表示<ChevronRight size={12}/></button>}</div></div>)}
-          {pending && <div className="progress" role="status">{steps.map((step, i) => <div key={i}>
+          {attempt && busy && <div className="progress" role="status">{steps.map((step, i) => <div key={i}>
             {i === steps.length - 1 ? <LoaderCircle size={15} className="spin"/> : <Check size={15}/>}
             <span>{step}</span></div>)}<small>{chars.toLocaleString()}文字受信</small></div>}
           {notice}<div ref={endChat}/>

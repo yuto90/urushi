@@ -422,3 +422,49 @@ test('presentation works within the viewport when native fullscreen is unavailab
   await page.keyboard.press('Escape');
   await presentation.waitFor({ state: 'hidden' });
 });
+
+test('a generation response preserves the next request being written and its slide', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const first = '見出しを「再発行の相談が64件」に変更';
+  const next = '見出しを「管理者からの相談が44件」に変更';
+  for (const fails of [false, true]) {
+    await t.test(fails ? 'the submitted request fails' : 'the submitted request succeeds', async (t) => {
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      await page.goto(base);
+      await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+      await page.locator('.thumb').nth(2).click();
+      await page.getByRole('button', { name: 'この1枚を修正' }).click();
+      const field = page.getByRole('textbox', { name: '修正の依頼' });
+      await field.fill(first);
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      await page.route('**/api/jobs/*/yaml', async route => {
+        await gate;
+        if (fails) await route.abort('internetdisconnected');
+        else await route.continue();
+      }, { times: 1 });
+      const reading = page.waitForRequest('**/api/jobs/*/yaml');
+      await page.getByRole('button', { name: '送信' }).click();
+      await reading;
+      await field.fill(next);
+      release();
+      if (fails) {
+        await page.getByRole('alert').waitFor();
+        await page.getByRole('log').getByText(first, { exact: true }).waitFor({ timeout: 3000 });
+      } else {
+        await page.waitForFunction(() => document.querySelector('.versions select').value === '2');
+      }
+      assert.equal(await field.inputValue(), next);
+      assert.deepEqual(await page.locator('.scope').allTextContents(), ['対象：3枚目']);
+      const submitted = page.waitForRequest('**/api/generate');
+      await page.getByRole('button', { name: '送信' }).click();
+      const body = (await submitted).postDataJSON();
+      assert.equal(body.overview, next);
+      assert.deepEqual(body.target, { kind: 'slide', index: 2 });
+      await page.frameLocator('.deck-frame').getByRole('heading', { name: '管理者からの相談が44件' }).waitFor();
+    });
+  }
+});
