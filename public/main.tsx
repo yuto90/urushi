@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDownToLine, ArrowRight, BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, Download, FileText, FolderClock, History, Layers2, LoaderCircle, MessageSquare, Plus, RotateCcw, Upload } from 'lucide-react';
-import { asset, download, generate, request, type Preview, type Provider } from './api';
+import { ApiError, download, downloadArtifact, generate, request, type Preview, type Provider } from './api';
 import { storage, type Message, type Project, type Target } from './storage';
 import { Button } from './components/ui/button';
 import { Composer } from './components/Composer';
@@ -90,13 +90,22 @@ function App() {
     const page = Math.max(0, Math.min(at, media.slides.length - 1));
     setDeck(media); setIndex(page); setPlayback({ source: media, index: page, mode: 'seek' });
   }
-  async function mediaFor(doc: Project, number: number) {
+  async function mediaFor(doc: Project, number: number, operation?: (media: Preview) => Promise<void>) {
     const key = doc.id + ':' + number;
-    let media = cache.current.get(key);
-    if (!media) {
-      media = await request<Preview>('/api/render', { yaml: doc.versions[number - 1].yaml });
-      cache.current.set(key, media);
+    const cached = cache.current.get(key);
+    // Saved YAML survives a server restart or an expired hosted render job.
+    if (cached) {
+      try {
+        if (operation) await operation(cached);
+        else await request(`/api/jobs/${cached.id}`);
+        return cached;
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 404)) throw err;
+      }
     }
+    const media = await request<Preview>('/api/render', { yaml: doc.versions[number - 1].yaml });
+    cache.current.set(key, media);
+    if (operation) await operation(media);
     return media;
   }
   function remember(doc: Project) {
@@ -190,16 +199,14 @@ function App() {
     void perform(async () => {
       const filename = `${project.title}-v${version}.${format}`;
       if (format === 'json') {
-        const url = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }));
-        download(url, filename); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } else if (format === 'html') download(asset(deck, 'html') + '?download=1', filename);
-      else {
-        setExporting(format.toUpperCase());
-        try {
-          await request(`/api/jobs/${deck.id}/export`, {});
-          download(`/api/jobs/${deck.id}/download-${format}`, filename);
-        } finally { setExporting(''); }
+        download(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), filename);
+        return;
       }
+      setExporting(format.toUpperCase());
+      try {
+        const media = await mediaFor(project, version, source => downloadArtifact(source, format, filename));
+        if (media.id !== deck.id) setDeck(media);
+      } finally { setExporting(''); }
     });
   }
   function edit(scope: Target) {

@@ -272,3 +272,53 @@ test('presentation navigation keeps the selected thumbnail visible in a narrow f
   await page.evaluate(() => document.exitFullscreen());
   assert.equal(await visible(), true, 'the first thumbnail should be visible when navigating back');
 });
+
+test('saved versions recover missing render jobs for previews and downloads', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(base);
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  const slide = page.frameLocator('.deck-frame').locator('.slide.active');
+  await slide.getByRole('heading', { name: '12月に取り組みたいこと' }).waitFor();
+  const src = () => page.locator('.deck-frame').getAttribute('src');
+  const edit = page.getByRole('textbox', { name: '修正の依頼' });
+  await page.getByRole('button', { name: 'この1枚を修正' }).click();
+  await edit.fill('見出しを「会議で決めたいこと」に変更');
+  await edit.press('Enter');
+  await slide.getByRole('heading', { name: '会議で決めたいこと' }).waitFor();
+  const first = await src();
+  const expiredPath = new URL(first).pathname.replace(/\/html$/, '');
+  await page.route('**' + expiredPath + '**', route => route.fulfill({ status: 404, json: { error: 'job not found' } }));
+  const renders = [];
+  page.on('request', req => { if (new URL(req.url()).pathname === '/api/render') renders.push(req.postDataJSON().yaml); });
+  await page.getByRole('button', { name: 'この1枚を修正' }).click();
+  await edit.fill('この修正依頼を書きかけのまま配布する');
+  await page.getByLabel('書き出し', { exact: true }).click();
+  const downloading = page.waitForEvent('download', { timeout: 30000 }).catch(() => null);
+  await page.getByRole('button', { name: 'PDF' }).click();
+  const file = await downloading;
+  assert.ok(file && !(await file.failure()), 'the PDF must download after its job expires');
+  assert.match(file.suggestedFilename(), /\.pdf$/);
+  const pdf = await readFile(await file.path());
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  assert.equal(renders.length, 1);
+  const thumb = page.locator('.thumb iframe').first();
+  await page.waitForFunction(old => !document.querySelector('.thumb iframe').src.includes(old), expiredPath);
+  assert.equal(await edit.inputValue(), 'この修正依頼を書きかけのまま配布する');
+
+  const secondPath = new URL(await thumb.getAttribute('src')).pathname.replace(/\/thumb$/, '');
+  await page.route('**' + secondPath + '**', route => route.fulfill({ status: 404, json: { error: 'job not found' } }));
+  await page.getByRole('button', { name: 'v2 を表示' }).click();
+  await page.waitForFunction(old => document.querySelector('.deck-frame').src !== old, first);
+  await slide.getByRole('heading', { name: '会議で決めたいこと' }).waitFor();
+  assert.match(renders[0], /会議で決めたいこと/);
+  assert.deepEqual(renders, [renders[0], renders[0]]);
+
+  await page.route('**/api/jobs/*/export', route => route.fulfill({ status: 503, json: { error: '書き出しを利用できません' } }));
+  await page.getByLabel('書き出し', { exact: true }).click();
+  await page.getByRole('button', { name: 'PDF' }).click();
+  await page.getByRole('alert').getByText('書き出しを利用できません').waitFor();
+  assert.equal(renders.length, 2, 'other HTTP failures must not regenerate the preview');
+});
