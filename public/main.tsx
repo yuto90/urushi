@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDownToLine, ArrowRight, BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, Download, FileText, FolderClock, History, Layers2, LoaderCircle, MessageSquare, Plus, RotateCcw, Upload } from 'lucide-react';
 import { asset, download, generate, request, type Preview, type Provider } from './api';
@@ -13,10 +13,30 @@ const entire = { kind: 'deck' } as const;
 const hosted = import.meta.env.MODE === 'pages';
 const examples = ['年間売上を3つの節目で', '新規事業の提案を5枚で', 'プロジェクトの進捗報告'];
 const phases = { yaml: 'YAML を生成', build: 'HTML をビルド', check: 'レイアウトを検証', fix: '検証結果をもとに自己修正' };
+function excerpt(value: string | number) {
+  const chars = Array.from(String(value));
+  return chars.length > 18 ? chars.slice(0, 18).join('') + '…' : String(value);
+}
 function targetLabel(target: Target, deck?: Preview) {
   if (target.kind === 'deck') return '';
+  if (target.kind === 'element') {
+    const field = deck?.slides[target.index]?.elements?.find((el) => el.path === target.path);
+    return `${target.index + 1}枚目・${field?.label ?? '要素'}「${excerpt(target.value)}」`;
+  }
   if (target.kind === 'slide') return `対象：${target.index + 1}枚目`;
   return `対象：${deck?.slides[target.index - 1]?.name} → ${deck?.slides[target.index]?.name}の切り替え`;
+}
+
+function revisionSummary(target: Target, result: Preview) {
+  switch (target.kind) {
+    case 'element': {
+      const field = result.slides[target.index]?.elements?.find((el) => el.path === target.path);
+      return field ? `${field.label}を「${excerpt(field.value)}」に修正しました。` : '選択した要素を修正しました。';
+    }
+    case 'slide': return `${target.index + 1}枚目を修正しました。`;
+    case 'transition': return '指定した区間の動きを修正しました。';
+    case 'deck': return '資料全体を修正しました。';
+  }
 }
 
 function App() {
@@ -79,6 +99,10 @@ function App() {
     try { await work(); } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
     finally { locked.current = false; setBusy(false); }
   }
+  const changePage = useCallback((page: number) => {
+    setIndex(page);
+    setTarget((scope) => scope.kind === 'element' && scope.index !== page ? entire : scope);
+  }, []);
   function show(media: Preview, at: number) {
     const page = Math.max(0, Math.min(at, media.slides.length - 1));
     setDeck(media); setIndex(page); setPlayback({ source: media, index: page, mode: 'seek' });
@@ -108,6 +132,10 @@ function App() {
     const instruction = text.trim();
     if (!instruction) return;
     if (hosted && !expires) { login(text); return; }
+    if (target.kind === 'element' && (target.index !== index || playback?.source !== deck || playback?.before ||
+        !deck?.slides[index]?.elements?.some((el) => el.path === target.path && el.value === target.value))) {
+      setTarget(entire); setError('プレビューから修正する要素を選び直してください'); return;
+    }
     void perform(async () => {
       const next = (project?.versions.length ?? 0) + 1;
       const user: Message = { role: 'user', text: instruction, version: next, scope: targetLabel(target, deck) };
@@ -126,7 +154,7 @@ function App() {
           }
         });
         const reply: Message = { role: 'assistant', version: next, text: project
-          ? `${target.kind === 'transition' ? '指定した区間の動き' : target.kind === 'slide' ? (target.index + 1) + '枚目' : '資料全体'}を修正しました。`
+          ? revisionSummary(target, result.preview)
           : `${result.preview.slides.length}枚の資料を作成しました。` };
         const doc: Project = {
           format: 1, id: project?.id ?? crypto.randomUUID(), title: result.preview.title, updatedAt: new Date().toISOString(),
@@ -139,7 +167,7 @@ function App() {
         show(result.preview, target.kind === 'deck' ? (project ? index : 0) : target.index);
       } catch (err) {
         setText(instruction);
-        if (deck) show(deck, index);
+        if (deck) { setTarget(target); show(deck, index); }
         else { setDeck(undefined); setPlayback(undefined); }
         throw err;
       } finally { setPending(undefined); setSteps([]); }
@@ -194,6 +222,7 @@ function App() {
   function compare(before: boolean) {
     if (!comparison || !project || !deck) return;
     void perform(async () => {
+      setTarget((scope) => scope.kind === 'element' ? entire : scope);
       const source = before ? await mediaFor(project, comparison.parent) : deck;
       setPlayback({ source, index: comparison.index, mode: 'replay', before });
     });
@@ -243,8 +272,8 @@ function App() {
         </div>
         <div className="chat-input"><span className="scope-label">{target.kind === 'deck' ? '修正対象　資料全体' : '修正対象を指定中'}</span>{composer}</div>
       </section>
-      <PreviewPane deck={deck} partials={partials.current} playback={playback} index={index} onSlide={setIndex} edit={edit} busy={busy} comparison={comparison} compare={compare}
-        select={(at, mode = 'seek') => { if (deck) { setIndex(at); setPlayback({ source: deck, index: at, mode }); } }}/>
+      <PreviewPane deck={deck} partials={partials.current} playback={playback} index={index} onSlide={changePage} edit={edit} target={target} onPick={setTarget} busy={busy} comparison={comparison} compare={compare}
+        select={(at, mode = 'seek') => { if (deck) { changePage(at); setPlayback({ source: deck, index: at, mode }); } }}/>
     </main>}
   </div>;
 }

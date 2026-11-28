@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { launchChromium } from '../dist/check/chromium.js';
 
 async function localApi(t) {
@@ -112,6 +112,7 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   await assertIdentity();
   await page.getByRole('button', { name: '全画面で発表' }).click();
   await page.waitForFunction(() => document.fullscreenElement?.matches('.deck-frame'));
+  await active().getByRole('button').first().waitFor({ state: 'detached' });
   await page.keyboard.press('ArrowRight');
   await active().locator('.chart-annotation').filter({ hasText: '法人契約が増加' }).waitFor();
   await assertIdentity();
@@ -221,4 +222,103 @@ test('edit, compare, present, restore, export and resume through the editor', { 
     sameReplayStart: before, browser: browser.version(),
   }, null, 2));
   assert.deepEqual(errors, []);
+});
+
+test('pick one repeated heading, revise it and revisit both versions', { timeout: 180000 }, async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(15000);
+  const source = parse(await readFile('examples/annual-sales.yaml', 'utf8'));
+  const original = '初めて購入するお客様へのご案内';
+  source.slides.unshift({
+    type: 'list', title: '次の四半期に向けて',
+    items: [{ title: original, description: '店頭では使い方を実演する' },
+      { title: original, description: 'オンラインでは購入までの手順を紹介する' }],
+    takeaway: '購入前の疑問に、それぞれの売り場で答える', animation: 'assemble',
+  });
+  const project = { format: 1, id: 'sample', title: source.meta.title, updatedAt: new Date().toISOString(),
+    versions: [{ yaml: stringify(source), target: { kind: 'deck' }, parent: 0 }],
+    messages: [{ role: 'assistant', version: 1, text: '年間売上と次の四半期の施策をまとめました。' }] };
+  const upload = (doc) => page.getByLabel('バックアップを読み込む').setInputFiles({
+    name: 'example.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)),
+  });
+  const evidence = process.env.URUSHI_ELEMENT_EVIDENCE;
+  if (evidence) await mkdir(evidence, { recursive: true });
+  async function shot(name) {
+    if (evidence) await page.screenshot({ path: join(evidence, name + '.png') });
+  }
+  const live = process.env.URUSHI_ELEMENT_LIVE === '1';
+  const active = page.frameLocator('.deck-frame').locator('.slide.active');
+  const scope = page.locator('.composer .scope');
+  const first = active.getByRole('button', { name: original, exact: true }).first();
+  const second = active.getByRole('button', { name: original, exact: true }).nth(1);
+  await page.goto(base);
+  await upload(project);
+  await first.waitFor();
+  await shot('before');
+  await first.click();
+  await scope.filter({ hasText: '項目1の見出し' }).waitFor();
+  await second.press('Enter');
+  await scope.filter({ hasText: '項目2の見出し' }).waitFor();
+  await second.and(active.locator('[aria-pressed="true"]')).waitFor();
+  await scope.click();
+  await scope.waitFor({ state: 'detached' });
+  await first.click();
+  await page.getByRole('button', { name: '次の節目' }).click();
+  await scope.waitFor({ state: 'detached' });
+  await active.getByRole('button', { name: source.slides[1].headline }).click();
+  await scope.filter({ hasText: '2枚目' }).waitFor();
+  await page.keyboard.press('ArrowRight');
+  await scope.waitFor({ state: 'detached' });
+  await page.locator('.thumb').first().click();
+  await second.click();
+  await scope.filter({ hasText: '項目2の見出し' }).waitFor();
+  const field = page.getByRole('textbox', { name: '修正の依頼' });
+  await page.getByLabel('生成モデル').selectOption(live ? 'vertex-gemini' : 'mock');
+  await shot('picked');
+  await field.fill(live ? 'この見出しを短く' : 'この見出しを「購入ガイド」に短く');
+  await shot('selected');
+  const generated = page.waitForResponse((r) => /\/api\/jobs\/[^/]+\/yaml$/.test(r.url()), { timeout: 120000 });
+  await page.getByRole('button', { name: '送信' }).click();
+  const response = await generated;
+  const result = parse(await response.text());
+  const next = result.slides[0].items[1].title;
+  assert.ok(next.trim().length > 0 && next.length < original.length);
+  if (!live) assert.equal(next, '購入ガイド');
+  const expected = structuredClone(source);
+  expected.slides[0].items[1].title = next;
+  assert.deepEqual(result, expected);
+  if (live) {
+    const job = await (await page.request.get(response.url().replace(/\/yaml$/, ''))).json();
+    assert.equal(job.result.provider, 'vertex-gemini');
+    assert.equal(job.result.model, 'gemini-4-neon');
+  }
+  const changed = active.getByRole('button', { name: next, exact: true });
+  await changed.waitFor();
+  assert.equal(await active.getByRole('button', { name: original, exact: true }).count(), 1);
+  await scope.waitFor({ state: 'detached' });
+  await shot('revised');
+  await changed.click();
+  await scope.waitFor();
+  await page.getByLabel('表示する版').selectOption('1');
+  await second.waitFor();
+  await scope.waitFor({ state: 'detached' });
+  await shot('previous');
+  await second.click();
+  await scope.waitFor();
+  await page.getByLabel('表示する版').selectOption('2');
+  await changed.waitFor();
+  await scope.waitFor({ state: 'detached' });
+
+  await page.getByLabel('書き出し', { exact: true }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'バックアップ JSON' }).click()]);
+  const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
+  assert.equal(backup.versions[0].yaml, project.versions[0].yaml);
+  assert.equal(backup.versions[1].parent, 1);
+  assert.deepEqual(backup.versions[1].target, { kind: 'element', index: 0, path: 'items[1].title', value: original });
+  await page.getByLabel('新規作成').click();
+  await upload(backup);
+  await changed.waitFor();
 });

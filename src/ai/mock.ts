@@ -118,6 +118,16 @@ function fixMockYaml(currentYaml: string, errorsJson: string): string {
 }
 
 function mockEdit({ base, target, instruction }: EditRequest) {
+  if (target.kind === 'element') {
+    const requested = instruction.match(/[「『](.+?)[」』]/u)?.[1];
+    if (typeof target.value === 'number') {
+      const value = Number(instruction.match(/\d+(?:\.\d+)?/)?.[0] ?? target.value);
+      return stringify({ value });
+    }
+    const chars = Array.from(target.value);
+    const shortened = chars.slice(0, Math.max(1, Math.ceil(chars.length / 2))).join('');
+    return stringify({ value: requested ?? (/短く|簡潔|要約/.test(instruction) ? shortened : instruction.slice(0, 20)) });
+  }
   const copy = structuredClone(base);
   const text = (instruction.match(/[「『](.+?)[」』]/)?.[1] ?? instruction).slice(0, 26);
   if (target.kind === 'transition') {

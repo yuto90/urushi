@@ -195,14 +195,17 @@ export async function createEditorServer(defaultProvider: ProviderName, hosted?:
           subscribe(job, response, Number(request.headers['last-event-id']) || 0);
           return;
         }
-        if (request.method === 'GET' && (action === 'thumb' || (action === 'html' && url.searchParams.has('snapshot')))) {
-          const deck = url.searchParams.has('snapshot')
+        const snapshot = url.searchParams.has('snapshot');
+        const editor = action === 'html' && url.searchParams.has('editor') && !snapshot && !url.searchParams.has('download');
+        if (request.method === 'GET' && (action === 'thumb' || editor || (action === 'html' && snapshot))) {
+          const deck = snapshot
             ? job.snapshots[Number(url.searchParams.get('snapshot')) - 1] : job.deck;
           if (!deck) { sendText(response, 404, 'プレビューがありません'); return; }
           const index = Number(url.searchParams.get('slide'));
           if (action === 'thumb' && !deck.slides[index]) { sendText(response, 404, '枚数を確認してください'); return; }
           response.setHeader('content-security-policy', 'sandbox allow-scripts');
-          sendText(response, 200, action === 'thumb' ? renderThumbnail(deck, index) : renderDeckHtml(deck, animations), 'text/html; charset=utf-8');
+          const html = action === 'thumb' ? renderThumbnail(deck, index) : renderDeckHtml(deck, animations, { editor });
+          sendText(response, 200, html, 'text/html; charset=utf-8');
           return;
         }
         if (request.method === 'GET' && action === 'html') {

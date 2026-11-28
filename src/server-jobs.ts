@@ -10,6 +10,7 @@ import type { JobEvent, Preview } from './editor-protocol.js';
 import type { ExportResult } from './export/exporter.js';
 import { buildDeck, readDeckFile } from './pipeline.js';
 import { renderSlide } from './render/html.js';
+import { slideElements } from './slide-elements.js';
 import type { Deck } from './schema/index.js';
 
 export interface Job {
@@ -41,7 +42,7 @@ export function newJob(overview: string, provider: ProviderName, owner?: string)
 
 export function previewInfo(id: string, deck: Deck, snapshot?: number): Preview {
   return { id, title: deck.meta.title, snapshot, slides: deck.slides.map((slide, i) =>
-    ({ name: slide.title ?? `${i + 1}枚目`, interval: canReplay(deck, i) })) };
+    ({ name: slide.title ?? `${i + 1}枚目`, interval: canReplay(deck, i), elements: snapshot ? undefined : slideElements(slide) })) };
 }
 
 function packet(event: JobEvent, id: number) { return `id: ${id}\ndata: ${JSON.stringify(event)}\n\n`; }
