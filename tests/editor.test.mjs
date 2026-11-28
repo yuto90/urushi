@@ -482,6 +482,10 @@ test('presentation works within the viewport when native fullscreen is unavailab
   await presentation.waitFor({ timeout: 3000 });
   const bounds = await presentation.boundingBox();
   assert.deepEqual(bounds, { x: 0, y: 0, width: 390, height: 844 });
+  const browserBackAllowed = await presentation.evaluate(target => target.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true,
+  })));
+  assert.ok(browserBackAllowed, 'the presentation must leave browser Back available');
   await presentation.getByRole('button', { name: '次の節目' }).tap();
   await frame.getByRole('heading', { name: '管理者向けの再発行手順を先に改善する' }).waitFor();
   await presentation.getByRole('button', { name: '前の節目' }).tap();

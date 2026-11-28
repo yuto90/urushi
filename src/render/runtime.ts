@@ -156,7 +156,7 @@ export const deckRuntimeJs = `
   }
 
   document.addEventListener('keydown', function (event) {
-    if (isControlEvent(event)) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || isControlEvent(event)) return;
     if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'PageDown') { event.preventDefault(); next(); }
     if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); prev(); }
     if (event.key === 'Home') { event.preventDefault(); go(0); }
