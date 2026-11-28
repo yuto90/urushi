@@ -89,6 +89,11 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   assert.equal(await intro.inputValue(), '年間売上を3つの節目で\n');
   await page.getByLabel('生成モデル').selectOption('mock');
   await shot('home');
+  // The fast mock can finish early milestones while a cold sandbox is still loading.
+  await page.route('**/api/generate', async route => {
+    await page.frameLocator('.stream-frame').locator('.urushi-deck').waitFor({ state: 'attached' });
+    await route.continue();
+  }, { times: 1 });
   await intro.press('Enter');
   await page.waitForFunction(() => window.streamPaints.some((paint) =>
     paint.title === '今年の売上はどう伸びたか' && paint.position === '1 / 1' && paint.duringGeneration));
