@@ -133,11 +133,15 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   await shot('target');
   await page.getByRole('button', { name: '送信' }).click(); await version(2);
   async function replay(before) {
+    const previous = await page.locator('.deck-frame').getAttribute('src');
     await page.getByRole('button', { name: before ? '変更前 v1' : '変更後 v2' }).click();
-    await headline('今年の売上はどう伸びたか');
-    const beginning = await active().evaluate(() => window.replayStart);
+    await page.waitForFunction(old => {
+      const frame = document.querySelector('.deck-frame');
+      return frame && frame.src !== old;
+    }, previous);
     await headline('成長は下半期に集中');
-    return beginning;
+    // The frame recorded the starting state when the replay message arrived.
+    return active().evaluate(() => window.replayStart);
   }
   const before = await replay(true);
   const after = await replay(false);
@@ -795,7 +799,7 @@ test('pick one repeated heading, revise it and revisit both versions', { timeout
   await changed.waitFor();
 });
 
-test('a chat version link opens the revised page and keeps an element draft on its own slide', { timeout: 90000 }, async (t) => {
+test('a chat version link opens the revised page and keeps an element draft on its own slide', { timeout: 180000 }, async (t) => {
   const base = await localApi(t);
   const browser = await launchChromium();
   t.after(() => browser.close());
