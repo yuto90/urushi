@@ -117,10 +117,12 @@ function App() {
   function remember(doc: Project) {
     setProject(doc); setRecent((items) => [doc, ...items.filter((item) => item.id !== doc.id)]);
   }
-  async function open(doc: Project, number: number, at = 0) {
+  async function open(doc: Project, number: number, at?: number) {
     const media = await mediaFor(doc, number);
+    const savedDraft = drafts.current.get(doc.id + ':' + number) ?? emptyDraft;
     setProject(doc); setVersion(number); setEditing(true);
-    setDraft(drafts.current.get(doc.id + ':' + number) ?? emptyDraft); show(media, at);
+    setDraft(savedDraft);
+    show(media, at ?? (savedDraft.target.kind === 'deck' ? 0 : savedDraft.target.index));
   }
   function openChatVersion(number: number) {
     if (!project) return;
@@ -128,7 +130,6 @@ function App() {
     void perform(() => open(project, number, target.kind === 'deck' ? 0 : target.index));
   }
   function home() {
-    drafts.current.clear();
     completedRequest.current = undefined;
     cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
     setPlayback(undefined); setDraft(emptyDraft); setError(''); setAttempt(undefined);
