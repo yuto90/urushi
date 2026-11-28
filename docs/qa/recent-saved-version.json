@@ -1,0 +1,105 @@
+{
+  "source": "既存の11月の問い合わせ対応と12月の改善提案を使ったローカルmock・同じブラウザープロファイルの2タブ",
+  "results": [
+    {
+      "stage": "before",
+      "workflows": [
+        {
+          "screen": "desktop",
+          "browser": "151.0.7922.34",
+          "writtenVersionCount": 3,
+          "selected": 2,
+          "options": [
+            "v2（最新）",
+            "v1"
+          ],
+          "activeHeading": "問い合わせの3割は請求書の発行",
+          "handoutHeading": "問い合わせの3割は請求書の発行",
+          "suggested": "11月の問い合わせ対応と12月の改善提案-v2.html",
+          "receivedVersionCount": 2,
+          "oldDraftPreserved": true,
+          "homeOutlinePreserved": true,
+          "totalGenerations": 1
+        },
+        {
+          "screen": "phone",
+          "browser": "27.2",
+          "writtenVersionCount": 3,
+          "selected": 2,
+          "options": [
+            "v2（最新）",
+            "v1"
+          ],
+          "activeHeading": "問い合わせの3割は請求書の発行",
+          "handoutHeading": "問い合わせの3割は請求書の発行",
+          "suggested": "11月の問い合わせ対応と12月の改善提案-v2.html",
+          "receivedVersionCount": 2,
+          "oldDraftPreserved": true,
+          "homeOutlinePreserved": true,
+          "totalGenerations": 1
+        }
+      ],
+      "nativeTabReturn": {
+        "realTabStates": [
+          "visible",
+          "hidden",
+          "visible"
+        ],
+        "shownBefore": "11月の問い合わせ対応と12月の改善提案\nv2",
+        "version": "2",
+        "active": "問い合わせの3割は請求書の発行"
+      }
+    },
+    {
+      "stage": "after",
+      "workflows": [
+        {
+          "screen": "desktop",
+          "browser": "151.0.7922.34",
+          "writtenVersionCount": 3,
+          "selected": 3,
+          "options": [
+            "v3（最新）",
+            "v2",
+            "v1"
+          ],
+          "activeHeading": "再発行64件を会議で決める",
+          "handoutHeading": "再発行64件を会議で決める",
+          "suggested": "11月の問い合わせ対応と12月の改善提案-v3.html",
+          "receivedVersionCount": 3,
+          "oldDraftPreserved": true,
+          "homeOutlinePreserved": true,
+          "totalGenerations": 1
+        },
+        {
+          "screen": "phone",
+          "browser": "27.2",
+          "writtenVersionCount": 3,
+          "selected": 3,
+          "options": [
+            "v3（最新）",
+            "v2",
+            "v1"
+          ],
+          "activeHeading": "再発行64件を会議で決める",
+          "handoutHeading": "再発行64件を会議で決める",
+          "suggested": "11月の問い合わせ対応と12月の改善提案-v3.html",
+          "receivedVersionCount": 3,
+          "oldDraftPreserved": true,
+          "homeOutlinePreserved": true,
+          "totalGenerations": 1
+        }
+      ],
+      "nativeTabReturn": {
+        "realTabStates": [
+          "visible",
+          "hidden",
+          "visible"
+        ],
+        "shownBefore": "11月の問い合わせ対応と12月の改善提案\nv3",
+        "version": "3",
+        "active": "再発行64件を会議で決める"
+      }
+    }
+  ]
+}

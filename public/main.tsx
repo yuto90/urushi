@@ -50,14 +50,23 @@ function App() {
   const endChat = useRef<HTMLDivElement>(null);
   const activeVersion = project?.versions[version - 1];
 
+  function refreshRecent() {
+    storage.list().then(setRecent).catch((err) => setError(String(err)));
+  }
   useEffect(() => {
     if (hosted) {
       accessSession().then(setExpires).catch((err) => setError(err.message));
       return;
     }
-    storage.list().then(setRecent).catch((err) => setError(String(err)));
+    refreshRecent();
     request<{ provider: Provider }>('/api/config').then((config) => setProvider(config.provider)).catch((err) => setError(String(err)));
   }, []);
+  useEffect(() => {
+    if (hosted || editing) return;
+    const refresh = () => { if (document.visibilityState === 'visible') refreshRecent(); };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [editing]);
   useEffect(() => {
     if (!hosted || !expires) return;
     const reset = () => location.replace('/');
@@ -125,6 +134,14 @@ function App() {
     setDraft(savedDraft);
     show(media, at ?? (savedDraft.target.kind === 'deck' ? 0 : savedDraft.target.index));
   }
+  async function openRecent(doc: Project) {
+    const latest = hosted ? doc : await storage.get(doc.id);
+    if (!latest) {
+      setRecent(items => items.filter(item => item.id !== doc.id));
+      throw new Error('この資料はブラウザーの保存先に見つかりません');
+    }
+    await open(latest, latest.versions.length);
+  }
   function openChatVersion(number: number) {
     if (!project) return;
     const { target } = project.versions[number - 1];
@@ -135,7 +152,7 @@ function App() {
     completedRequest.current = undefined;
     cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
     setPlayback(undefined); setDraft({ text: outline.current, target: entire }); setError(''); setAttempt(undefined);
-    if (!hosted) storage.list().then(setRecent).catch((err) => setError(String(err)));
+    if (!hosted) refreshRecent();
   }
   function send() {
     const instruction = text.trim();
@@ -272,7 +289,7 @@ function App() {
       {hosted && !expires && <p className="demo-note">資料を生成するには、許可されたメールアドレスでログインしてください。</p>}
       {notice}
       {recent.length > 0 && <section className="recent"><h2><FolderClock size={17}/>最近の資料</h2>
-        {recent.map((doc) => <button key={doc.id} disabled={busy} onClick={() => void perform(() => open(doc, doc.versions.length))}>
+        {recent.map((doc) => <button key={doc.id} disabled={busy} onClick={() => void perform(() => openRecent(doc))}>
           <FileText size={17}/><strong>{doc.title}</strong><small>v{doc.versions.length}</small><ChevronRight size={15}/></button>)}</section>}
     </div></main> : <main className="workspace">
       <section className="chat-pane" aria-label="チャット"><h2 className="chat-title"><MessageSquare size={17}/>チャット</h2>

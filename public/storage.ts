@@ -32,18 +32,18 @@ export const storage = {
       tx.onabort = () => { db.close(); reject(tx.error); };
     });
   },
-  async checkVersion(project: Project) {
+  async get(id: string): Promise<Project | undefined> {
     const db = await database();
-    return new Promise<void>((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       const tx = db.transaction('projects');
-      const req = tx.objectStore('projects').get(project.id);
-      tx.oncomplete = () => {
-        db.close();
-        const error = versionError(req.result, project.versions.length);
-        if (error) reject(error); else resolve();
-      };
+      const req = tx.objectStore('projects').get(id);
+      tx.oncomplete = () => { db.close(); resolve(req.result); };
       tx.onabort = () => { db.close(); reject(tx.error); };
     });
+  },
+  async checkVersion(project: Project) {
+    const error = versionError(await storage.get(project.id), project.versions.length);
+    if (error) throw error;
   },
   async save(project: Project, expectedVersions: number) {
     const db = await database();
