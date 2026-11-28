@@ -379,3 +379,46 @@ test('a second tab can review a newer version without losing its scoped request 
   await restore.click();
   await first.waitForFunction(() => document.querySelector('.versions select').value === '4');
 });
+
+test('presentation works within the viewport when native fullscreen is unavailable', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.addInitScript(() => Object.defineProperty(Element.prototype, 'requestFullscreen', { configurable: true, value: undefined }));
+  await page.goto(base);
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  const frame = page.frameLocator('.deck-frame');
+  await page.locator('.thumb').nth(2).tap();
+  const editorFrame = await page.locator('.deck-frame').elementHandle();
+  await page.getByRole('button', { name: 'この1枚を修正' }).tap();
+  const draft = page.getByRole('textbox', { name: '修正の依頼' });
+  await draft.fill('会議で確認してから修正する');
+  const present = page.getByRole('button', { name: '全画面で発表' });
+  await present.tap();
+  const presentation = page.getByRole('dialog', { name: 'スライド発表' });
+  await presentation.waitFor({ timeout: 3000 });
+  const bounds = await presentation.boundingBox();
+  assert.deepEqual(bounds, { x: 0, y: 0, width: 390, height: 844 });
+  await presentation.getByRole('button', { name: '次の節目' }).tap();
+  await frame.getByRole('heading', { name: '管理者向けの再発行手順を先に改善する' }).waitFor();
+  await presentation.getByRole('button', { name: '前の節目' }).tap();
+  await presentation.getByText('3 / 5', { exact: true }).waitFor();
+  await presentation.getByRole('button', { name: '編集に戻る' }).tap();
+  await presentation.waitFor({ state: 'hidden' });
+  assert.equal(await editorFrame.evaluate(node => node === document.querySelector('.deck-frame')), true);
+  assert.equal(await draft.inputValue(), '会議で確認してから修正する');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '全画面で発表');
+
+  await page.evaluate(() => Object.defineProperty(Element.prototype, 'requestFullscreen', {
+    value: () => Promise.reject(new Error('native fullscreen unavailable')),
+  }));
+  await present.tap();
+  await presentation.waitFor();
+  await page.keyboard.press('End');
+  await presentation.getByText('5 / 5', { exact: true }).waitFor();
+  await page.keyboard.press('ArrowLeft');
+  await presentation.getByText('4 / 5', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await presentation.waitFor({ state: 'hidden' });
+});

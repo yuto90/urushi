@@ -78,6 +78,11 @@ button {font-size:14px}
 .stream-frame.visible-frame {visibility:visible}
 .empty-canvas {height:100%;display:grid;align-content:center;justify-items:center;gap:14px;color:#76879b;font-size:14px}
 .page-controls {gap:8px;height:38px;justify-content:center;font-size:12px;font-variant-numeric:tabular-nums;color:#506176}
+body:has(.canvas-area.presenting) {overflow:hidden}
+.studio:has(.canvas-area.presenting) :is(.app-header,.chat-pane,.preview-toolbar,.filmstrip-area) {visibility:hidden}
+.canvas-area.presenting {position:fixed;inset:0;z-index:5;padding:0;container-type:normal;background:#161a20;outline:none}
+.presenting .canvas {width:100%;max-width:none;min-height:0;flex:1;aspect-ratio:auto;border-radius:0;box-shadow:none;background:#161a20}
+.presenting .page-controls {width:100%;height:auto;min-height:44px;padding:4px 8px max(4px,env(safe-area-inset-bottom));background:white}
 .filmstrip-area {padding:12px 24px 18px;border-top:1px solid #d9dfe7;background:#f7f9fc}
 .filmstrip {display:flex;align-items:flex-start;overflow-x:auto;gap:13px;padding:3px;scrollbar-width:thin}
 .thumb {width:clamp(106px,11vw,164px);flex:none;text-align:left;min-width:0}

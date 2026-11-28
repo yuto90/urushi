@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { ChevronLeft, ChevronRight, Expand, Frame, Monitor, PencilLine, Play, SquarePen } from 'lucide-react';
 import { asset, type Preview } from '../api';
 import type { Target } from '../storage';
@@ -19,7 +19,7 @@ function DeckFrame({ playback, src, frame, onSlide }: {
       }
     }
     function forwardKey(event: KeyboardEvent) {
-      if (!frame.current || (document.activeElement !== frame.current && document.fullscreenElement !== frame.current)) return;
+      if (event.defaultPrevented || !frame.current || (document.activeElement !== frame.current && document.fullscreenElement !== frame.current)) return;
       if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
       event.preventDefault();
       frame.current.contentWindow?.postMessage({ type: 'urushi:key', key: event.key }, '*');
@@ -48,6 +48,46 @@ export function PreviewPane({ deck, partials, playback, index, select, onSlide, 
   const frame = useRef<HTMLIFrameElement>(null);
   const streamFrame = useRef<HTMLIFrameElement>(null);
   const currentThumb = useRef<HTMLButtonElement>(null);
+  const canvasArea = useRef<HTMLDivElement>(null);
+  const presentButton = useRef<HTMLButtonElement>(null);
+  const [inPage, setInPage] = useState(false);
+  useLayoutEffect(() => {
+    if (inPage) canvasArea.current?.focus({ preventScroll: true });
+  }, [inPage]);
+  async function present() {
+    const slideFrame = frame.current;
+    if (!slideFrame) return;
+    if (slideFrame.requestFullscreen) {
+      try {
+        await slideFrame.requestFullscreen();
+        slideFrame.contentWindow?.focus();
+        return;
+      } catch {
+        // Embedded browsers can expose the API but deny the request.
+      }
+    }
+    setInPage(true);
+  }
+  function returnToEditor() {
+    setInPage(false);
+    requestAnimationFrame(() => presentButton.current?.focus({ preventScroll: true }));
+  }
+  function step(direction: -1 | 1) {
+    if (inPage) {
+      frame.current?.contentWindow?.postMessage({ type: 'urushi:key', key: direction > 0 ? 'ArrowRight' : 'ArrowLeft' }, '*');
+    } else {
+      select(index + direction, direction > 0 ? 'advance' : 'seek');
+    }
+  }
+  function presentationKey(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') returnToEditor();
+    else if (event.key === 'ArrowRight' || event.key === 'PageDown' || (event.key === ' ' && event.target === event.currentTarget)) step(1);
+    else if (event.key === 'ArrowLeft' || event.key === 'PageUp') step(-1);
+    else if ((event.key === 'Home' || event.key === 'End') && playback) {
+      frame.current?.contentWindow?.postMessage({ type: 'urushi:seek', index: event.key === 'Home' ? 0 : playback.source.slides.length - 1 }, '*');
+    } else return;
+    event.preventDefault();
+  }
   useLayoutEffect(() => {
     const thumb = currentThumb.current;
     const strip = thumb?.parentElement;
@@ -77,19 +117,20 @@ export function PreviewPane({ deck, partials, playback, index, select, onSlide, 
   return <section className="preview-pane" aria-label="プレビュー">
     <div className="preview-toolbar"><h2><Monitor size={17}/>プレビュー</h2>
       <div className="toolbar-actions"><Button variant="outline" onClick={() => edit({ kind: 'slide', index })} disabled={busy || !slide}><SquarePen size={15}/>この1枚を修正</Button>
-        <Button variant="ghost" size="icon" aria-label="全画面で発表" disabled={!slide || partial} onClick={async () => {
-          if (frame.current) { await frame.current.requestFullscreen().catch(() => {}); frame.current.contentWindow?.focus(); }
-        }}><Expand size={17}/></Button></div></div>
-    <div className="canvas-area"><div className="canvas">
+        <Button ref={presentButton} variant="ghost" size="icon" aria-label="全画面で発表" disabled={!slide || partial} onClick={present}><Expand size={17}/></Button></div></div>
+    <div className={'canvas-area' + (inPage ? ' presenting' : '')} ref={canvasArea} role={inPage ? 'dialog' : undefined}
+      aria-modal={inPage || undefined} aria-label={inPage ? 'スライド発表' : undefined} tabIndex={inPage ? -1 : undefined}
+      onKeyDown={inPage ? presentationKey : undefined}><div className="canvas">
       <iframe className={'stream-frame' + (partial ? ' visible-frame' : '')} ref={streamFrame} title="生成途中のスライド"
         aria-hidden={!partial} tabIndex={-1} sandbox="allow-scripts" src="/api/preview-frame" onLoad={sendPartial}/>
       {src && playback ? <DeckFrame key={src} src={src} frame={frame} playback={playback} onSlide={onSlide}/>
         : !partial && <div className="empty-canvas"><Frame size={38}/><span>最初のスライドを待っています</span></div>}
     </div>
     {deck && <div className="page-controls"><Button variant="ghost" size="icon" aria-label="前の節目" disabled={!index}
-      onClick={() => select(index - 1)}><ChevronLeft size={16}/></Button><span>{index + 1} / {deck.slides.length}</span>
+      onClick={() => step(-1)}><ChevronLeft size={16}/></Button><span>{index + 1} / {deck.slides.length}</span>
       <Button variant="ghost" size="icon" aria-label="次の節目" disabled={index + 1 >= deck.slides.length}
-        onClick={() => select(index + 1, 'advance')}><ChevronRight size={16}/></Button></div>}</div>
+        onClick={() => step(1)}><ChevronRight size={16}/></Button>
+      {inPage && <Button variant="outline" size="small" onClick={returnToEditor}>編集に戻る</Button>}</div>}</div>
     {deck && <div className="filmstrip-area">
       <div className={deck.slides.some((s) => s.interval) ? 'interval-row' : undefined}>{interval && <div className="interval-controls"><Button variant="ghost" size="small" disabled={partial} onClick={() => select(index, 'replay')}><Play size={14}/>{interval}を再生</Button>
         <Button variant="outline" size="small" disabled={busy} onClick={() => edit({ kind: 'transition', index })}><PencilLine size={14}/>この区間を修正</Button></div>}</div>
