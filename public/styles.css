@@ -99,6 +99,13 @@ button {font-size:14px}
 @media(max-width:760px){
   .app-header {height:55px;padding:0 12px;gap:6px}.brand {font-size:26px;gap:6px}.header-start {gap:8px}
   .document-name,.header-divider {display:none}.versions {gap:2px}.header-actions {gap:3px}
+  .studio .app-header {height:auto;min-height:55px;padding-block:7px;flex-wrap:wrap;justify-content:flex-end;gap:4px 6px}
+  .studio .header-start,.studio .header-actions {display:contents}
+  .studio .brand {margin-right:auto}
+  .studio .header-actions > * {flex-shrink:0}
+  .studio .export-menu {position:static}
+  .studio .export-menu summary {white-space:nowrap}
+  .studio .export-menu > div {top:100%;right:12px}
   .workspace {display:flex;flex-direction:column-reverse;height:auto;min-height:calc(100dvh - 55px)}
   .preview-pane {flex:none}.preview-toolbar,.chat-title {height:45px;padding:0 14px}
   .canvas-area {padding:12px 15px 3px;container-type:normal}.canvas {width:100%;max-width:620px}
