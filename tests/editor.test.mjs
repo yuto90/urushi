@@ -244,6 +244,46 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   assert.deepEqual(errors, []);
 });
 
+test('reopening recent projects resumes each unsent request at its own slide', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(base);
+  const draft = page.getByRole('textbox', { name: '修正の依頼' });
+  const home = page.getByRole('button', { name: 'Urushi ホーム' });
+  const recent = page.locator('.recent');
+  const slide = page.frameLocator('.deck-frame').locator('.slide.active');
+
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  await page.locator('.thumb').nth(2).click();
+  await page.getByRole('button', { name: 'この1枚を修正' }).click();
+  await draft.fill('請求書の問い合わせ件数を強調');
+  await home.click();
+
+  await page.getByRole('button', { name: '年間売上を3つの節目で' }).click();
+  await page.getByRole('textbox', { name: '資料の要望' }).press('Enter');
+  await page.getByLabel('表示する版').waitFor();
+  await page.locator('.thumb').nth(1).click();
+  await page.getByRole('button', { name: 'この区間を修正' }).click();
+  await draft.fill('下半期の棒を少し遅く強調');
+  await home.click();
+  assert.equal(await page.getByRole('textbox', { name: '資料の要望' }).inputValue(), '');
+
+  await recent.getByRole('button', { name: /11月の問い合わせ/ }).click();
+  assert.equal(await draft.inputValue(), '請求書の問い合わせ件数を強調');
+  await page.getByRole('button', { name: '対象：3枚目を解除' }).waitFor();
+  await slide.getByRole('heading', { name: '請求書の発行が全体の32％を占める' }).waitFor();
+  await home.click();
+  await recent.getByRole('button', { name: /年間売上/ }).click();
+  assert.equal(await draft.inputValue(), '下半期の棒を少し遅く強調');
+  await page.getByRole('button', { name: /年間売上 → 下半期の切り替えを解除/ }).waitFor();
+  await slide.getByRole('heading', { name: '成長は下半期に集中' }).waitFor();
+  await page.reload();
+  await recent.getByRole('button', { name: /年間売上/ }).click();
+  assert.equal(await draft.inputValue(), '');
+});
+
 test('presentation navigation keeps the selected thumbnail visible in a narrow filmstrip', async (t) => {
   const base = await localApi(t);
   const browser = await launchChromium();
