@@ -88,6 +88,7 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   await intro.press('Shift+Enter');
   assert.equal(await intro.inputValue(), '年間売上を3つの節目で\n');
   await page.getByLabel('生成モデル').selectOption('mock');
+  await page.getByRole('radio', { name: '青図' }).check();
   await shot('home');
   await intro.press('Enter');
   await page.waitForFunction(() => window.streamPaints.some((paint) =>
@@ -95,6 +96,7 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   await shot('stream');
   await version(1);
   const paints = await page.evaluate(() => window.streamPaints);
+  assert.deepEqual(events.filter((e) => e.type === 'preview' && e.background).map((e) => e.background), [{ preset: 'grid' }]);
   await headline('今年の売上はどう伸びたか');
   assert.deepEqual(events.filter((e) => e.type === 'preview').map((e) => e.preview.slides.length), [1,2,3]);
   assert.deepEqual(events.filter((e) => e.type === 'phase').map((e) => e.phase), ['yaml','build','check']);
@@ -167,6 +169,8 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   assert.equal(backup.versions.length, 5); assert.equal(backup.messages.length, 9);
   const [a,b,c,d,r] = backup.versions.map((v) => parse(v.yaml));
   assert.deepEqual(r,a); assert.equal(backup.versions[0].yaml, backup.versions[4].yaml);
+  assert.deepEqual(a.background, { preset: 'grid' });
+  assert.deepEqual(d.background, a.background);
   const timing = b.slides[1].transition;
   assert.ok(timing.headlineDelay > a.slides[1].transition.headlineDelay);
   const patched = structuredClone(a); patched.slides[1].transition = timing;
@@ -200,6 +204,7 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   const offline = await context.newPage();
   await offline.route(/^https?:/, (route) => route.abort());
   await offline.goto(pathToFileURL(join(files, 'deck.html')).href);
+  assert.equal(await offline.locator('.slide[data-background=grid]').count(), 3);
   const node = await offline.locator('.slide.active .shared-chart').elementHandle();
   for (const [key,heading] of [['ArrowRight','成長は下半期に集中'],['ArrowRight','10月の成長を支えた契約'],['ArrowLeft','成長は下半期に集中']]) {
     await offline.keyboard.press(key);

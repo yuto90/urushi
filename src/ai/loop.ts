@@ -6,6 +6,8 @@ import { checkRenderedDeck, type CheckError } from '../check/index.js';
 import { buildDeck, schemaErrorsFromZod, schemaIssueToCheckError } from '../pipeline.js';
 import { parseDeckYaml, type Deck } from '../schema/index.js';
 import { createAiProvider, extractYamlText, fixPrompt, generationPrompt } from './index.js';
+import type { BackgroundChoice } from '../backgrounds.js';
+import { applyBackground, contentYaml, planBackground, resolveBackground } from './background.js';
 import { applyReply, prepareEdit, revisionPrompt, type Revision } from './revision.js';
 import { SlideStream } from './stream.js';
 import type { AiImageInput, AiProvider } from './types.js';
@@ -32,6 +34,7 @@ export interface GenerationResult {
 export type Phase = 'yaml' | 'build' | 'check' | 'fix';
 interface Options {
   overview: string;
+  background?: BackgroundChoice;
   outDir: string;
   provider?: AiProvider;
   maxIterations?: number;
@@ -54,6 +57,10 @@ async function runLoop(options: Options, original?: string, revision?: Revision)
   const animations = await loadAnimationCatalog(process.cwd());
   const provider = options.provider ?? createAiProvider();
   const edit = revision && prepareEdit(revision, options.overview);
+  let background = planBackground(options.background, options.overview, edit, original);
+  // The provider receives slide content. Existing artwork stays with its source version.
+  const contentEdit = edit && { ...edit, base: { ...edit.base } };
+  if (contentEdit) delete contentEdit.base.background;
   const iterations: LoopIteration[] = [];
   const deckPath = join(outDir, 'deck.yaml');
   let yaml = original ?? '';
@@ -69,18 +76,21 @@ async function runLoop(options: Options, original?: string, revision?: Revision)
       options.onPhase?.(iteration === 1 ? 'yaml' : 'fix', iteration);
       const scoped = edit && edit.target.kind !== 'deck';
       const stream = options.onPreview && !scoped
-        ? new SlideStream((deck) => options.onPreview!(deck, iteration)) : undefined;
+        ? new SlideStream((deck) => options.onPreview!(deck, iteration), (deck) => {
+          try { return { ...deck, background: resolveBackground(background, deck.background) }; }
+          catch { return undefined; } // The shared artwork may still be arriving.
+        }) : undefined;
       let prompt: string;
-      if (edit && revision && (iteration === 1 || scoped)) {
-        prompt = revisionPrompt(edit, revision.yaml);
+      if (contentEdit && revision && (iteration === 1 || scoped)) {
+        prompt = revisionPrompt(contentEdit, contentYaml(revision.yaml), background);
         if (iteration > 1) prompt += `\n前回の出力:\n${lastReply}\n同じ対象範囲で検証エラーを直してください:\n${JSON.stringify(errors)}`;
       } else if (iteration > 1) {
-        prompt = fixPrompt({ overview: options.overview, currentYaml: yaml, animations, errors });
-      } else prompt = generationPrompt(options.overview, animations);
+        prompt = fixPrompt({ overview: options.overview, currentYaml: contentYaml(yaml), background, animations, errors });
+      } else prompt = generationPrompt(options.overview, animations, background);
       let chars = 0;
       let reportedAt = 0;
       const raw = await provider.complete({
-        prompt, edit: iteration === 1 || scoped ? edit : undefined,
+        prompt, edit: iteration === 1 || scoped ? contentEdit : undefined, backgroundMode: background.kind,
         images: await screenshotInputs(screenshots, errors),
         onText: options.onText || stream ? (chunk) => {
           stream?.push(chunk);
@@ -92,7 +102,11 @@ async function runLoop(options: Options, original?: string, revision?: Revision)
       lastReply = scoped ? raw.trim().replace(/^```(?:yaml|yml)?\s*|\s*```$/gi, '') : extractYamlText(raw);
       try {
         yaml = revision ? applyReply(revision, lastReply) : lastReply;
-        stream?.finish(yaml);
+        if (!scoped) {
+          try { ({ yaml, plan: background } = applyBackground(yaml, background)); }
+          catch (error) { patchError = schemaIssueToCheckError('background.html', String(error)); }
+        }
+        if (!patchError) stream?.finish(yaml);
       } catch (error) {
         patchError = schemaIssueToCheckError('slides', String(error));
       }

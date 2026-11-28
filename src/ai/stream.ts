@@ -1,4 +1,5 @@
 import { parseDeckYaml, type Deck } from '../schema/index.js';
+import { backgroundKey } from '../schema/background.js';
 import { extractYamlText } from './extract.js';
 
 // A block-style sequence entry is complete when its next sibling starts, even if a
@@ -10,7 +11,9 @@ export class SlideStream {
   private indent?: number;
   private count = 0;
 
-  constructor(private readonly preview: (deck: Deck) => void) {}
+  private background?: string;
+
+  constructor(private readonly preview: (deck: Deck) => void, private readonly compose: (deck: Deck) => Deck | undefined = (deck) => deck) {}
 
   push(chunk: string) {
     this.text += chunk;
@@ -36,9 +39,13 @@ export class SlideStream {
 
   private emit(text: string) {
     const result = parseDeckYaml(extractYamlText(text));
-    if (result.ok && result.deck.slides.length > this.count) {
-      this.count = result.deck.slides.length;
-      this.preview(result.deck);
-    }
+    if (!result.ok) return;
+    const deck = this.compose(result.deck);
+    if (!deck) return;
+    const background = backgroundKey(deck.background);
+    if (deck.slides.length === this.count && background === this.background) return;
+    this.count = deck.slides.length;
+    this.background = background;
+    this.preview(deck);
   }
 }

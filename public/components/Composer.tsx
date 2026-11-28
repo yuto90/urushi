@@ -1,11 +1,12 @@
 import { ArrowUp, ChevronDown, Cpu, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button } from './ui/button';
 import type { Provider } from '../api';
 
-export function Composer({ text, setText, send, scope, clearScope, provider, setProvider, home, busy, fixedModel }: {
+export function Composer({ text, setText, send, scope, clearScope, provider, setProvider, home, busy, fixedModel, children }: {
   text: string; setText(value: string): void; send(): void;
   scope: string; clearScope(): void; provider: Provider; setProvider(value: Provider): void;
-  home?: boolean; busy: boolean; fixedModel?: boolean;
+  children?: ReactNode; home?: boolean; busy: boolean; fixedModel?: boolean;
 }) {
   return <form className={'composer' + (home ? ' home-composer' : '')} onSubmit={(event) => { event.preventDefault(); send(); }}>
     {scope && <button type="button" className="scope" onClick={clearScope} aria-label={scope + 'を解除'}>{scope}<X size={13}/></button>}
@@ -16,6 +17,7 @@ export function Composer({ text, setText, send, scope, clearScope, provider, set
           e.preventDefault(); if (!busy && text.trim()) send();
         }
       }}/>
+    {children}
     <div className="composer-footer"><label className="provider"><Cpu size={15}/>
       {fixedModel ? <span>Gemini 4 Neon</span> : <><select aria-label="生成モデル" value={provider} onChange={(e) => setProvider(e.target.value as Provider)} disabled={busy}>
         <option value="vertex-gemini">Gemini 4 Neon</option><option value="mock">Mock</option>

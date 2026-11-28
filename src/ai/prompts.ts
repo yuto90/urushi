@@ -1,11 +1,11 @@
 import type { AnimationSpec } from '../animations/index.js';
 import { animationCatalogText } from '../animations/index.js';
-import { deckJsonSchema } from '../schema/index.js';
+import { backgroundInstruction, writerSchema, type BackgroundPlan } from './background.js';
 
 const commonRules = `
 あなたはスライド基盤 Urushi の構成ライターです。出力は必ず YAML 本文だけにしてください。説明文、コードフェンス、HTML全文は出力しないでください。
 
-目的: 1920x1080の日本語ビジネススライドを作る。座標、font-size、色、装飾、レイアウト指定は書かない。意味だけを書く。
+目的: 1920x1080の日本語ビジネススライドを作る。各スライドの本文には座標、font-size、色、装飾、レイアウト指定を書かず、意味だけを書く。
 
 利用できる type:
 - conclusion: title, conclusion, evidence(任意), callToAction(任意)
@@ -18,20 +18,21 @@ const commonRules = `
 
 制約:
 - version: 1 と meta.title を必ず付ける
-- キーは version, meta, charts（必要時）, slides の順。slides はブロック形式の配列で、各スライドを新しい行のハイフンで始める。
+- キーは version, meta, background（指示時）, charts（必要時）, slides の順。slides はブロック形式の配列で、各スライドを新しい行のハイフンで始める。
 - 枚数はユーザー指定を優先。指定がない場合は3〜6枚程度。各文字列はスキーマの上限より十分短くする
 - 箇条書きは1行で読める長さにする。長い英数字の連続は避ける
 - animation には次のカタログ名だけを使う。効果はスライド単位で1つ
 `;
 
-export function generationPrompt(overview: string, animations: AnimationSpec[]): string {
+export function generationPrompt(overview: string, animations: AnimationSpec[], background: BackgroundPlan = { kind: 'auto' }): string {
   return `${commonRules}
+${backgroundInstruction(background)}
 
 アニメーションカタログ:
 ${animationCatalogText(animations)}
 
 deck.yaml の JSON Schema:
-${JSON.stringify(deckJsonSchema)}
+${JSON.stringify(writerSchema(background))}
 
 作成してほしいスライド概要:
 ${overview}
@@ -41,10 +42,12 @@ ${overview}
 export function fixPrompt(input: {
   overview: string;
   currentYaml: string;
+  background: BackgroundPlan;
   errors: unknown;
   animations: AnimationSpec[];
 }): string {
   return `${commonRules}
+${backgroundInstruction(input.background)}
 
 アニメーションカタログ:
 ${animationCatalogText(input.animations)}

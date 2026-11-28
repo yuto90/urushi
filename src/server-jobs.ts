@@ -9,7 +9,10 @@ import type { ProviderName } from './config.js';
 import type { JobEvent, Preview } from './editor-protocol.js';
 import type { ExportResult } from './export/exporter.js';
 import { buildDeck, readDeckFile } from './pipeline.js';
+import { backgroundPaint } from './render/background.js';
+import { backgroundKey } from './schema/background.js';
 import { renderSlide } from './render/html.js';
+import type { BackgroundChoice } from './backgrounds.js';
 import type { Deck } from './schema/index.js';
 
 export interface Job {
@@ -64,21 +67,23 @@ export function subscribe(job: Job, response: ServerResponse, after: number) {
   response.on('close', () => { clearInterval(heartbeat); job.subscribers.delete(response); });
 }
 
-export async function runGenerationJob(job: Job, revision?: Revision) {
+export async function runGenerationJob(job: Job, revision?: Revision, background?: BackgroundChoice) {
   try {
-    let previousCount = 0;
     let previousIteration = 0;
     const options: Parameters<typeof generateWithFixLoop>[0] = {
-      overview: job.overview, provider: job.owner ? new VertexGeminiProvider('gemini-4-neon') : createAiProvider(job.provider), outDir: job.outDir,
+      background, overview: job.overview, provider: job.owner ? new VertexGeminiProvider('gemini-4-neon') : createAiProvider(job.provider), outDir: job.outDir,
       onIteration: (item) => job.iterations.push(item),
       onPhase: (phase, iteration) => publish(job, { type: 'phase', phase, iteration }),
       onText: (chars) => publish(job, { type: 'text', chars }),
       onPreview: (deck, iteration) => {
+        const previous = job.snapshots.at(-1);
+        const from = previous && iteration === previousIteration && backgroundKey(previous.background) === backgroundKey(deck.background)
+          ? previous.slides.length : 0;
         const snapshot = job.snapshots.push(deck);
-        const from = iteration === previousIteration ? previousCount : 0;
         const markup = deck.slides.slice(from).map((slide, offset) => renderSlide(deck, slide, from + offset));
-        publish(job, { type: 'preview', preview: previewInfo(job.id, deck, snapshot), from, markup });
-        previousCount = deck.slides.length;
+        publish(job, { type: 'preview', preview: previewInfo(job.id, deck, snapshot), from, markup,
+          background: from === 0 && deck.background
+            ? ('preset' in deck.background ? deck.background : { paint: backgroundPaint(deck.background) }) : undefined });
         previousIteration = iteration;
       },
     };

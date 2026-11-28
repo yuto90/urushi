@@ -40,8 +40,8 @@ function DeckFrame({ playback, src, frame, onSlide }: {
     style={{visibility: ready ? 'visible' : 'hidden'}} src={src} onLoad={() => setLoaded(true)}/>;
 }
 
-export function PreviewPane({ deck, partials, playback, index, select, onSlide, edit, compare, comparison, busy }: {
-  deck?: Preview; partials: string[]; playback?: Playback; index: number;
+export function PreviewPane({ deck, partials, backgroundPaint, playback, index, select, onSlide, edit, compare, comparison, busy }: {
+  deck?: Preview; partials: string[]; backgroundPaint?: string; playback?: Playback; index: number;
   select(index: number, mode?: Playback['mode']): void; onSlide(index: number): void;
   edit(target: Target): void; compare(before: boolean): void; comparison?: { parent: number; version: number; index: number }; busy: boolean;
 }) {
@@ -51,10 +51,10 @@ export function PreviewPane({ deck, partials, playback, index, select, onSlide, 
   const src = !partial && playback && asset(playback.source, 'html');
   const sendPartial = () => {
     if (!partial || !playback) return;
-    streamFrame.current?.contentWindow?.postMessage({ type: 'urushi:partial', html: partials[playback.index],
+    streamFrame.current?.contentWindow?.postMessage({ type: 'urushi:partial', backgroundPaint, html: partials[playback.index],
       position: `${playback.index + 1} / ${playback.source.slides.length}` }, '*');
   };
-  useLayoutEffect(sendPartial, [partial, partials, playback]);
+  useLayoutEffect(sendPartial, [partial, partials, backgroundPaint, playback]);
   const slide = deck?.slides[index];
   const interval = slide?.interval && index > 0 ? `${deck!.slides[index - 1].name} → ${slide.name}` : '';
   return <section className="preview-pane" aria-label="プレビュー">

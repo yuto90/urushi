@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
+import { requestsArt } from './background.js';
 import type { EditRequest } from './revision.js';
 import { parse, stringify } from 'yaml';
 import type { Deck } from '../schema/index.js';
@@ -135,12 +136,28 @@ function mockEdit({ base, target, instruction }: EditRequest) {
   return stringify(copy);
 }
 
+// A deterministic stand-in for the normal writer, including actual decorative markup.
+function mockArtwork(overview: string) {
+  if (/波|海|潮|wave|ocean/i.test(overview)) {
+    return '<div style="position:absolute;inset:0;background:linear-gradient(120deg,#0e1e28 15%,#143c48 65%,#275562)"></div>' +
+      '<div style="position:absolute;inset:0;opacity:0.55;background:repeating-radial-gradient(ellipse at 105% 220%,transparent 0% 5%,#47818b 5.3% 5.6%,transparent 6% 8%)"></div>';
+  }
+  const hue = [...overview].reduce((sum, letter) => sum + letter.codePointAt(0)!, 0) % 360;
+  return `<div style="position:absolute;inset:0;background:linear-gradient(135deg,hsl(${hue} 35% 9%),hsl(${hue} 45% 22%))"></div>` +
+    `<div style="position:absolute;inset:0;background:repeating-linear-gradient(${hue}deg,transparent 0 86px,hsl(${hue} 36% 33%) 87px 89px,transparent 90px 160px)"></div>`;
+}
+
 export class MockProvider implements AiProvider {
   name = 'mock' as const;
   model = 'mock';
 
   async complete(request: AiCompleteRequest): Promise<string> {
-    const text = request.edit ? mockEdit(request.edit) : await this.generate(request);
+    let text = request.edit ? mockEdit(request.edit) : await this.generate(request);
+    const overview = request.edit?.instruction ?? request.prompt.match(/(?:作成してほしいスライド概要|元の概要):\n([^]*?)(?:\n現在のdeck.yaml:|$)/)?.[1] ?? '';
+    if (request.backgroundMode === 'ai' || (request.backgroundMode === 'auto' && requestsArt(overview))) {
+      const { slides, ...rest } = parse(text) as Deck;
+      text = stringify({ ...rest, background: { html: mockArtwork(overview) }, slides }, { aliasDuplicateObjects: false });
+    }
     if (request.onText) {
       for (let offset = 0; offset < text.length; offset += 32) {
         request.onText(text.slice(offset, offset + 32));

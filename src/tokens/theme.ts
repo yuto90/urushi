@@ -40,6 +40,9 @@ body { -webkit-font-smoothing: antialiased; }
 .slide { position: absolute; inset: 0; width: 1920px; height: 1080px; display: none; overflow: hidden; padding: var(--urushi-space-5) calc(var(--urushi-space-5) + var(--urushi-space-2)); background: linear-gradient(145deg, var(--urushi-color-bg), var(--urushi-color-bg-soft)); }
 .slide.active { display: block; }
 .slide::before { content: ""; position: absolute; inset: auto -220px -320px auto; width: 700px; height: 700px; border-radius: 50%; background: var(--urushi-color-accent-soft); filter: blur(2px); }
+.slide[data-background] { background: var(--deck-background); }
+.slide[data-background="html"] { background-blend-mode: darken, normal; }
+.slide[data-background]::before { content: none; }
 .slide-inner { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; }
 .slide-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--urushi-space-4); margin-bottom: var(--urushi-space-4); }
 .eyebrow { color: var(--urushi-color-accent-strong); font-size: 22px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: var(--urushi-space-2); }

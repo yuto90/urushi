@@ -27,12 +27,14 @@ test('Pages keeps the public editor open and carries the outline through the Acc
   await page.getByRole('button', { name: '年間売上を3つの節目で' }).click();
   const input = page.getByRole('textbox', { name: '資料の要望' });
   assert.equal(await input.inputValue(), '年間売上を3つの節目で');
+  await page.getByRole('radio', { name: '青図' }).check();
   await input.fill('来期の計画を説明したい');
   await input.press('Enter');
   await page.getByRole('button', { name: 'ログアウト' }).waitFor();
   assert.equal(await input.inputValue(), '来期の計画を説明したい');
   assert.equal(await page.getByRole('button', { name: '送信' }).isEnabled(), true);
   assert.equal(await page.getByRole('button', { name: 'JSON を読み込む' }).isEnabled(), true);
+  assert.equal(await page.getByRole('radio', { name: '青図' }).isChecked(), true);
   assert.ok(api.includes('/api/login'));
   assert.ok(!api.includes('/api/generate'));
 });

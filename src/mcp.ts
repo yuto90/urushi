@@ -5,6 +5,7 @@ import { generateWithFixLoop } from './ai/index.js';
 import { checkRenderedDeck } from './check/index.js';
 import { exportDeck } from './export/index.js';
 import { buildAndCheck, buildDeck, writeDeckFile } from './pipeline.js';
+import { backgroundChoiceSchema } from './schema/background.js';
 import { deckSchema, type Deck } from './schema/index.js';
 
 function jsonResult(value: unknown, isError = false) {
@@ -30,11 +31,12 @@ export async function startMcpServer(): Promise<void> {
     description: '概要から deck.yaml を生成し、schema/render/check/fix ループを実行する',
     inputSchema: z.object({
       overview: z.string().min(1),
+      background: backgroundChoiceSchema.optional(),
       outDir: z.string().default('out/mcp-generate'),
       maxIterations: z.number().int().min(1).max(5).default(3),
     }),
-  }, async ({ overview, outDir, maxIterations }) => {
-    const result = await generateWithFixLoop({ overview, outDir, maxIterations });
+  }, async (options) => {
+    const result = await generateWithFixLoop(options);
     return jsonResult(result, !result.ok);
   });
 

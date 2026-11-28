@@ -7,6 +7,7 @@ import { loadDotEnv } from './config.js';
 import { checkRenderedDeck } from './check/index.js';
 import { exportDeck } from './export/index.js';
 import { buildAndCheck, buildDeck, DeckValidationError, outputName, readDeckFile } from './pipeline.js';
+import { backgroundChoiceSchema } from './schema/background.js';
 import { deckJsonSchema } from './schema/index.js';
 import { startServer } from './server.js';
 import { startMcpServer } from './mcp.js';
@@ -57,7 +58,7 @@ function providerOption(options: ParsedArgs['options']): ProviderName | undefine
 
 function printUsage(): void {
   console.log(`Usage:
-  urushi generate "<概要>" [--out out/deck] [--provider vertex-gemini|vertex-claude|mock] [--max-iterations 3]
+  urushi generate "<概要>" [--out out/deck] [--background auto|ink|grid|ripple|ai] [--provider vertex-gemini|vertex-claude|mock] [--max-iterations 3]
   urushi build <deck.yaml> [--out out/deck]
   urushi check <deck.yaml|index.html> [--out out/deck] [--json]
   urushi fix <deck.yaml> [--overview "<概要>"] [--out out/fix] [--provider ...] [--max-iterations 3]
@@ -111,7 +112,7 @@ async function commandGenerate(args: ParsedArgs): Promise<number> {
   const provider = createAiProvider(providerOption(args.options));
   const outDir = optionString(args.options, 'out') ?? join('out', `generated-${Date.now()}`);
   const result = await generateWithFixLoop({
-    overview,
+    overview, background: backgroundChoiceSchema.optional().parse(args.options.background),
     outDir,
     provider,
     maxIterations: optionNumber(args.options, 'max-iterations') ?? 3,

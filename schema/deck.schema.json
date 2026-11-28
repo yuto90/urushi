@@ -32,6 +32,41 @@
       ],
       "additionalProperties": false
     },
+    "background": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "type": "string",
+              "enum": [
+                "ink",
+                "grid",
+                "ripple"
+              ]
+            }
+          },
+          "required": [
+            "preset"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "html": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 5000
+            }
+          },
+          "required": [
+            "html"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "charts": {
       "maxItems": 20,
       "type": "array",

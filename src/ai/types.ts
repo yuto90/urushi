@@ -8,6 +8,7 @@ export interface AiImageInput {
 
 export interface AiCompleteRequest {
   prompt: string;
+  backgroundMode?: 'keep' | 'ai' | 'auto';
   edit?: EditRequest;
   onText?: (chunk: string) => void;
   images?: AiImageInput[];
