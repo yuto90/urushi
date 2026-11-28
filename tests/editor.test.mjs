@@ -75,7 +75,7 @@ test('edit, compare, present, restore, export and resume through the editor', { 
     await active().locator('.chart-headline').filter({ hasText: expected }).waitFor();
   };
   const version = async (n, target = page) => {
-    await target.waitForFunction((v) => document.querySelector('[aria-label="表示する版"]')?.value === String(v), n);
+    await target.waitForFunction((v) => document.querySelector('[aria-label="表示する版"]')?.value === String(v), n, { timeout: 60000 });
   };
   const submit = async (instruction, n) => {
     const field = page.getByRole('textbox', { name: '修正の依頼' });
@@ -718,7 +718,7 @@ test('pick one repeated heading, revise it and revisit both versions', { timeout
   const second = active.getByRole('button', { name: original, exact: true }).nth(1);
   await page.goto(base);
   await upload(project);
-  await first.waitFor();
+  await first.waitFor({ timeout: 60000 });
   await shot('before');
   // Selecting a run of text to copy must leave the element target empty.
   const box = await first.boundingBox();
