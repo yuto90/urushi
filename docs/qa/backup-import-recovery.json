@@ -1,0 +1,190 @@
+{
+  "operation": "Open a saved billing report, write a scoped draft, go home and write an outline. Select an unrelated JSON using the normal file chooser, reach a recent project, retry after a local render failure, present it, return and submit the original request.",
+  "localService": "mock",
+  "views": [
+    {
+      "screen": "desktop",
+      "before": {
+        "characters": 983,
+        "alertHeight": 1036,
+        "recentTop": 1540,
+        "viewport": 900,
+        "scrolls": 2
+      },
+      "after": {
+        "message": "Urushi の「書き出し」メニューで保存した「バックアップ JSON」を選んでください。",
+        "characters": 45,
+        "alertHeight": 42,
+        "recentTop": 613,
+        "viewport": 900,
+        "scrolls": 0
+      },
+      "outline": "12月の運用会議用。月報と年間売上を参照する。\n配布前に件数の内訳を確認。",
+      "scopedRequest": "見出しを「管理者44件の再発行を改善」に変更。\n利用者20件、合計64件は保持する。",
+      "presentation": [
+        4,
+        3,
+        4
+      ],
+      "submissions": 1
+    },
+    {
+      "screen": "phone",
+      "before": {
+        "characters": 983,
+        "alertHeight": 1134,
+        "recentTop": 1656,
+        "viewport": 844,
+        "scrolls": 2
+      },
+      "after": {
+        "message": "Urushi の「書き出し」メニューで保存した「バックアップ JSON」を選んでください。",
+        "characters": 45,
+        "alertHeight": 61,
+        "recentTop": 612,
+        "viewport": 844,
+        "scrolls": 0
+      },
+      "outline": "12月の運用会議用。月報と年間売上を参照する。\n配布前に件数の内訳を確認。",
+      "scopedRequest": "見出しを「管理者44件の再発行を改善」に変更。\n利用者20件、合計64件は保持する。",
+      "presentation": [
+        4,
+        3,
+        4
+      ],
+      "submissions": 1
+    }
+  ],
+  "fileCases": [
+    {
+      "engine": "chromium",
+      "kind": "truncated",
+      "message": "JSON を読み取れませんでした。「バックアップ JSON」を書き出し直すか、別のバックアップを選んでください。",
+      "recovered": true
+    },
+    {
+      "engine": "chromium",
+      "kind": "unrelated",
+      "message": "Urushi の「書き出し」メニューで保存した「バックアップ JSON」を選んでください。",
+      "recovered": true
+    },
+    {
+      "engine": "chromium",
+      "kind": "broken-yaml",
+      "message": "v2 の YAML を読み込めません",
+      "recovered": true
+    },
+    {
+      "engine": "chromium",
+      "kind": "broken-parent",
+      "message": "v2 の参照先が見つかりません",
+      "recovered": true
+    },
+    {
+      "engine": "chromium",
+      "kind": "broken-conversation",
+      "message": "会話の参照先がありません",
+      "recovered": true
+    },
+    {
+      "engine": "webkit",
+      "kind": "truncated",
+      "message": "JSON を読み取れませんでした。「バックアップ JSON」を書き出し直すか、別のバックアップを選んでください。",
+      "recovered": true
+    },
+    {
+      "engine": "webkit",
+      "kind": "unrelated",
+      "message": "Urushi の「書き出し」メニューで保存した「バックアップ JSON」を選んでください。",
+      "recovered": true
+    },
+    {
+      "engine": "webkit",
+      "kind": "broken-yaml",
+      "message": "v2 の YAML を読み込めません",
+      "recovered": true
+    },
+    {
+      "engine": "webkit",
+      "kind": "broken-parent",
+      "message": "v2 の参照先が見つかりません",
+      "recovered": true
+    },
+    {
+      "engine": "webkit",
+      "kind": "broken-conversation",
+      "message": "会話の参照先がありません",
+      "recovered": true
+    },
+    {
+      "engine": "firefox",
+      "kind": "truncated",
+      "message": "JSON を読み取れませんでした。「バックアップ JSON」を書き出し直すか、別のバックアップを選んでください。",
+      "recovered": true
+    },
+    {
+      "engine": "firefox",
+      "kind": "unrelated",
+      "message": "Urushi の「書き出し」メニューで保存した「バックアップ JSON」を選んでください。",
+      "recovered": true
+    },
+    {
+      "engine": "firefox",
+      "kind": "broken-yaml",
+      "message": "v2 の YAML を読み込めません",
+      "recovered": true
+    },
+    {
+      "engine": "firefox",
+      "kind": "broken-parent",
+      "message": "v2 の参照先が見つかりません",
+      "recovered": true
+    },
+    {
+      "engine": "firefox",
+      "kind": "broken-conversation",
+      "message": "会話の参照先がありません",
+      "recovered": true
+    }
+  ],
+  "signedInPagesLoopback": [
+    {
+      "phase": "before",
+      "cases": [
+        {
+          "screen": "desktop",
+          "messageCharacters": 983,
+          "scrollsToRecent": 2,
+          "oldVersionsKept": 2,
+          "submissions": 1
+        },
+        {
+          "screen": "phone",
+          "messageCharacters": 983,
+          "scrollsToRecent": 2,
+          "oldVersionsKept": 2,
+          "submissions": 1
+        }
+      ]
+    },
+    {
+      "phase": "after",
+      "cases": [
+        {
+          "screen": "desktop",
+          "messageCharacters": 45,
+          "scrollsToRecent": 0,
+          "oldVersionsKept": 2,
+          "submissions": 1
+        },
+        {
+          "screen": "phone",
+          "messageCharacters": 45,
+          "scrollsToRecent": 0,
+          "oldVersionsKept": 2,
+          "submissions": 1
+        }
+      ]
+    }
+  ]
+}
