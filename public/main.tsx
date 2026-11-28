@@ -43,6 +43,7 @@ function App() {
   const locked = useRef(false);
   const cache = useRef(new Map<string, Preview>());
   const drafts = useRef(new Map<string, Draft>());
+  const outline = useRef(draft.text);
   const completedRequest = useRef<{ key: string; result: CompletedGeneration } | undefined>(undefined);
   const upload = useRef<HTMLInputElement>(null);
   const exportMenu = useRef<HTMLDetailsElement>(null);
@@ -129,10 +130,11 @@ function App() {
     const { target } = project.versions[number - 1];
     void perform(() => open(project, number, target.kind === 'deck' ? 0 : target.index));
   }
-  function home() {
+  function home(startNew = false) {
+    if (startNew) outline.current = '';
     completedRequest.current = undefined;
     cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
-    setPlayback(undefined); setDraft(emptyDraft); setError(''); setAttempt(undefined);
+    setPlayback(undefined); setDraft({ text: outline.current, target: entire }); setError(''); setAttempt(undefined);
     if (!hosted) storage.list().then(setRecent).catch((err) => setError(String(err)));
   }
   function send() {
@@ -175,6 +177,7 @@ function App() {
         completedRequest.current = undefined;
         cache.current.set(doc.id + ':' + next, result.preview);
         if (project) drafts.current.delete(project.id + ':' + version);
+        else outline.current = '';
         remember(doc); setVersion(next); setAttempt(undefined); setDraft(current => current === cleared ? emptyDraft : current);
         show(result.preview, target.kind === 'deck' ? (project ? index : 0) : target.index);
       } catch (err) {
@@ -227,7 +230,10 @@ function App() {
   function edit(scope: Target) {
     setDraft(current => ({ ...current, target: scope })); document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus();
   }
-  function setText(text: string) { setDraft(current => ({ ...current, text })); }
+  function setText(text: string) {
+    if (!project) outline.current = text;
+    setDraft(current => ({ ...current, text }));
+  }
   const comparison = activeVersion?.target.kind === 'transition' ? { parent: activeVersion.parent, version, index: activeVersion.target.index } : undefined;
   function compare(before: boolean) {
     if (!comparison || !project || !deck) return;
@@ -241,7 +247,7 @@ function App() {
   const notice = error && <div className="error" role="alert"><CircleAlert size={16}/><span>{error}</span></div>;
   return <div className={editing ? 'studio' : 'home'}>
     <header className="app-header">
-      <div className="header-start"><button className="brand" onClick={home} disabled={busy} aria-label="Urushi ホーム"><span className="brand-mark" aria-hidden="true"/><span>Urushi</span></button>
+      <div className="header-start"><button className="brand" onClick={() => home()} disabled={busy} aria-label="Urushi ホーム"><span className="brand-mark" aria-hidden="true"/><span>Urushi</span></button>
         {editing && <><span className="header-divider"/><span className="document-name">{deck?.title ?? project?.title ?? '新しい資料'}</span></>}</div>
       <div className="header-actions">{hosted && (expires
         ? <Button variant="ghost" disabled={busy} onClick={() => location.assign('/cdn-cgi/access/logout')}>ログアウト</Button>
@@ -253,7 +259,7 @@ function App() {
         {project && <details ref={exportMenu} className="export-menu"><summary aria-label="書き出し" className={busy ? 'inert' : ''}>{exporting ? <><LoaderCircle size={15} className="spin"/>{exporting} を書き出し中</> : <><Download size={15}/>書き出し<ChevronDown size={12}/></>}</summary>
           <div>{[['html', '単体 HTML'], ['pdf', 'PDF'], ['pptx', 'PowerPoint（PPTX）'], ['json', 'バックアップ JSON']].map(([format, label]) =>
             <button key={format} disabled={busy} onClick={() => exportFile(format)}><ArrowDownToLine size={14}/>{label}</button>)}</div></details>}
-        <Button variant="ghost" size="icon" disabled={busy} onClick={home} aria-label="新規作成"><Plus size={19}/></Button></>
+        <Button variant="ghost" size="icon" disabled={busy} onClick={() => home(true)} aria-label="新規作成"><Plus size={19}/></Button></>
         : (!hosted || expires) && <Button variant="outline" disabled={busy} onClick={() => upload.current?.click()}><Upload size={15}/>JSON を読み込む</Button>}</div>
       <input hidden type="file" accept=".json,application/json" ref={upload} aria-label="バックアップを読み込む"
         onChange={(e) => { loadBackup(e.target.files?.[0]); e.target.value = ''; }}/>

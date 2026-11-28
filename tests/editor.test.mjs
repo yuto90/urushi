@@ -244,13 +244,14 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   assert.deepEqual(errors, []);
 });
 
-test('reopening recent projects resumes each unsent request at its own slide', async (t) => {
+test('reopening recent projects keeps the new outline and resumes each scoped request', async (t) => {
   const base = await localApi(t);
   const browser = await launchChromium();
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.goto(base);
   const draft = page.getByRole('textbox', { name: '修正の依頼' });
+  const outline = page.getByRole('textbox', { name: '資料の要望' });
   const home = page.getByRole('button', { name: 'Urushi ホーム' });
   const recent = page.locator('.recent');
   const slide = page.frameLocator('.deck-frame').locator('.slide.active');
@@ -268,17 +269,21 @@ test('reopening recent projects resumes each unsent request at its own slide', a
   await page.getByRole('button', { name: 'この区間を修正' }).click();
   await draft.fill('下半期の棒を少し遅く強調');
   await home.click();
-  assert.equal(await page.getByRole('textbox', { name: '資料の要望' }).inputValue(), '');
+  assert.equal(await outline.inputValue(), '');
+  await outline.fill('会議資料を作る前に月報と年間売上を確認する');
 
   await recent.getByRole('button', { name: /11月の問い合わせ/ }).click();
   assert.equal(await draft.inputValue(), '請求書の問い合わせ件数を強調');
   await page.getByRole('button', { name: '対象：3枚目を解除' }).waitFor();
   await slide.getByRole('heading', { name: '請求書の発行が全体の32％を占める' }).waitFor();
   await home.click();
+  assert.equal(await outline.inputValue(), '会議資料を作る前に月報と年間売上を確認する');
   await recent.getByRole('button', { name: /年間売上/ }).click();
   assert.equal(await draft.inputValue(), '下半期の棒を少し遅く強調');
   await page.getByRole('button', { name: /年間売上 → 下半期の切り替えを解除/ }).waitFor();
   await slide.getByRole('heading', { name: '成長は下半期に集中' }).waitFor();
+  await page.getByRole('button', { name: '新規作成' }).click();
+  assert.equal(await outline.inputValue(), '');
   await page.reload();
   await recent.getByRole('button', { name: /年間売上/ }).click();
   assert.equal(await draft.inputValue(), '');
