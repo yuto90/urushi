@@ -357,7 +357,7 @@ test('presentation navigation keeps the selected thumbnail visible in a narrow f
   assert.equal(await visible(), true, 'the first thumbnail should be visible when navigating back');
 });
 
-test('handouts use the title and number of the displayed version', async (t) => {
+test('handout names match the displayed version and the backup name matches its full history', async (t) => {
   const base = await localApi(t);
   const browser = await launchChromium();
   t.after(() => browser.close());
@@ -377,6 +377,13 @@ test('handouts use the title and number of the displayed version', async (t) => 
     await page.getByRole('button', { name: '単体 HTML' }).click();
     assert.equal((await downloading).suggestedFilename(), `${title}-v${version}.html`);
   }
+  await page.getByLabel('書き出し', { exact: true }).click();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'バックアップ JSON' }).click();
+  const file = await downloading;
+  const restored = JSON.parse(await readFile(await file.path(), 'utf8'));
+  assert.deepEqual(restored.versions, backup.versions);
+  assert.equal(file.suggestedFilename(), `${backup.title}-v2.json`);
 });
 
 test('saved versions recover missing render jobs for previews and downloads', async (t) => {

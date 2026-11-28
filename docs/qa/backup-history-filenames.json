@@ -1,0 +1,200 @@
+{
+  "material": "11月の問い合わせ対応と12月の改善提案",
+  "records": [
+    {
+      "phase": "before",
+      "screen": "desktop",
+      "width": 1440,
+      "height": 900,
+      "selectedVersionAtExport": 2,
+      "files": [
+        {
+          "filename": "11月の問い合わせ対応と12月の改善提案-v2.json",
+          "openedVersion": 2,
+          "openedHeading": "問い合わせの3割は請求書の発行",
+          "messages": 2
+        },
+        {
+          "filename": "11月の問い合わせ対応と12月の改善提案-v2 (1).json",
+          "openedVersion": 3,
+          "openedHeading": "会議で再発行の64件を確認",
+          "messages": 4
+        }
+      ],
+      "namesInBrowser": [
+        "11月の問い合わせ対応と12月の改善提案-v2 (1).json",
+        "11月の問い合わせ対応と12月の改善提案-v2.json"
+      ],
+      "presentation": [
+        3,
+        4,
+        3
+      ],
+      "model": "mock"
+    },
+    {
+      "phase": "before",
+      "screen": "phone",
+      "width": 390,
+      "height": 844,
+      "selectedVersionAtExport": 2,
+      "files": [
+        {
+          "filename": "11月の問い合わせ対応と12月の改善提案-v2.json",
+          "openedVersion": 2,
+          "openedHeading": "問い合わせの3割は請求書の発行",
+          "messages": 2
+        },
+        {
+          "filename": "11月の問い合わせ対応と12月の改善提案-v2 (1).json",
+          "openedVersion": 3,
+          "openedHeading": "会議で再発行の64件を確認",
+          "messages": 4
+        }
+      ],
+      "namesInBrowser": [
+        "11月の問い合わせ対応と12月の改善提案-v2 (1).json",
+        "11月の問い合わせ対応と12月の改善提案-v2.json"
+      ],
+      "presentation": [
+        3,
+        4,
+        3
+      ],
+      "model": "mock"
+    },
+    {
+      "phase": "after",
+      "screen": "desktop",
+      "width": 1440,
+      "height": 900,
+      "selectedVersionAtExport": 2,
+      "files": [
+        {
+          "filename": "11月の問い合わせ対応と12月の改善提案-v2.json",
+          "openedVersion": 2,
+          "openedHeading": "問い合わせの3割は請求書の発行",
+          "messages": 2
+        },
+        {
+          "filename": "11月の問い合わせ対応と12月の改善提案-v3.json",
+          "openedVersion": 3,
+          "openedHeading": "会議で再発行の64件を確認",
+          "messages": 4
+        }
+      ],
+      "namesInBrowser": [
+        "11月の問い合わせ対応と12月の改善提案-v3.json",
+        "11月の問い合わせ対応と12月の改善提案-v2.json"
+      ],
+      "presentation": [
+        3,
+        4,
+        3
+      ],
+      "model": "mock"
+    },
+    {
+      "phase": "after",
+      "screen": "phone",
+      "width": 390,
+      "height": 844,
+      "selectedVersionAtExport": 2,
+      "files": [
+        {
+          "filename": "11月の問い合わせ対応と12月の改善提案-v2.json",
+          "openedVersion": 2,
+          "openedHeading": "問い合わせの3割は請求書の発行",
+          "messages": 2
+        },
+        {
+          "filename": "11月の問い合わせ対応と12月の改善提案-v3.json",
+          "openedVersion": 3,
+          "openedHeading": "会議で再発行の64件を確認",
+          "messages": 4
+        }
+      ],
+      "namesInBrowser": [
+        "11月の問い合わせ対応と12月の改善提案-v3.json",
+        "11月の問い合わせ対応と12月の改善提案-v2.json"
+      ],
+      "presentation": [
+        3,
+        4,
+        3
+      ],
+      "model": "mock"
+    }
+  ],
+  "versionsAndMessagesIdenticalAcrossChange": true,
+  "restoredArchive": [
+    {
+      "phase": "before",
+      "displayed": 1,
+      "restored": "v2→v4",
+      "openedVersion": 4,
+      "backupName": "11月の問い合わせ対応と12月の改善提案-v1.json",
+      "handoutName": "11月の問い合わせ対応と12月の改善提案-v1.html",
+      "contexts": [
+        [
+          "webkit",
+          "desktop"
+        ],
+        [
+          "webkit",
+          "phone"
+        ],
+        [
+          "firefox",
+          "desktop"
+        ],
+        [
+          "firefox",
+          "phone"
+        ],
+        [
+          "chromium",
+          "desktop"
+        ],
+        [
+          "chromium",
+          "phone"
+        ]
+      ]
+    },
+    {
+      "phase": "after",
+      "displayed": 1,
+      "restored": "v2→v4",
+      "openedVersion": 4,
+      "backupName": "11月の問い合わせ対応と12月の改善提案-v4.json",
+      "handoutName": "11月の問い合わせ対応と12月の改善提案-v1.html",
+      "contexts": [
+        [
+          "webkit",
+          "desktop"
+        ],
+        [
+          "webkit",
+          "phone"
+        ],
+        [
+          "firefox",
+          "desktop"
+        ],
+        [
+          "firefox",
+          "phone"
+        ],
+        [
+          "chromium",
+          "desktop"
+        ],
+        [
+          "chromium",
+          "phone"
+        ]
+      ]
+    }
+  ]
+}
