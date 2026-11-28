@@ -2,12 +2,23 @@ import type { Preview, JobEvent } from '../src/editor-protocol';
 export type { Preview, JobEvent };
 export type Provider = 'mock' | 'vertex-gemini' | 'vertex-claude';
 
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+async function checked(response: Response) {
+  if (!response.ok) {
+    const message = (await response.json().catch(() => ({}))).error ?? `HTTP ${response.status}`;
+    throw new ApiError(response.status, message);
+  }
+  return response;
+}
+
 export async function request<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, body === undefined ? undefined : {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);
-  return res.json() as Promise<T>;
+  return (await checked(res)).json() as Promise<T>;
 }
 
 export function asset(preview: Preview, action: 'html' | 'thumb', slide?: number) {
@@ -36,11 +47,25 @@ export async function generate(body: unknown, receive: (event: JobEvent) => void
   return { ...done, yaml: await res.text() };
 }
 
-export function download(href: string, name: string) {
+export async function downloadArtifact(preview: Preview, format: string, filename: string) {
+  let url = asset(preview, 'html') + '?download=1';
+  if (format !== 'html') {
+    await request(`/api/jobs/${preview.id}/export`, {});
+    url = `/api/jobs/${preview.id}/download-${format}`;
+  }
+  const response = await checked(await fetch(url));
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const attachment = /(?:^|;)\s*filename="([^"]+)"/i.exec(disposition);
+  download(await response.blob(), attachment?.[1] ?? filename);
+}
+
+export function download(file: Blob, name: string) {
+  const href = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = href;
   link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(href), 1000);
 }

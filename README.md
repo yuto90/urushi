@@ -205,7 +205,7 @@ Cloudflare Access の Self-hosted アプリで `urushi-demo.pages.dev/api` を�
 
 Cloud Run サービス `urushi-api` は `asia-northeast1`、Vertex AI は `global` を使用します。コンテナは専用サービスアカウントの ADC を使い、必要なモデル権限は `aiplatform.endpoints.predict` です。認証設定は Cloud Run の `URUSHI_ACCESS_ISSUER`（チーム URL）、`URUSHI_ACCESS_AUD`（アプリの AUD タグ）、`URUSHI_OWNER_EMAIL` に設定します。値の欠落時は利用できません。`GOOGLE_CLOUD_PROJECT` に専用の Vertex プロジェクトを指定します。
 
-API を更新する際は、対象コミットのクリーンなチェックアウトで Dockerfile を `linux/amd64` 向けにビルドし、専用の Artifact Registry にコミット SHA タグで push します。既存の Cloud Run サービスを対応するイメージダイジェストに更新してから Pages をリリースします。初版のサーバーは同時インスタンスを1、最小を0とし、ジョブの状態・作業ファイルを一時的に保持します。コンテナの再起動や約1時間後の片付けでジョブ URL は失効します。失効後は保存した JSON をログイン後に読み込んで再描画できます。
+API を更新する際は、対象コミットのクリーンなチェックアウトで Dockerfile を `linux/amd64` 向けにビルドし、専用の Artifact Registry にコミット SHA タグで push します。既存の Cloud Run サービスを対応するイメージダイジェストに更新してから Pages をリリースします。初版のサーバーは同時インスタンスを1、最小を0とし、ジョブの状態・作業ファイルを一時的に保持します。コンテナの再起動や約1時間後の片付けでジョブ URL は失効します。ジョブ URL の失効後も、タブを開いていれば、版の再表示や書き出し時にその版の YAML から再描画します。タブを閉じた後は、ログインして保存済みのバックアップ JSON を読み込むと再開できます。
 
 `npm run build:demo` で静的配信用の編集画面が `dist/pages/` に出力されます。GitHub Actions はビルドとテストに成功した `main` の push で、このディレクトリを既存の Direct Upload プロジェクト `urushi-demo` の本番ブランチ `main` に配信します。配信後に本番のコミット SHA と公開トップの HTML を照合します。
 
