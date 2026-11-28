@@ -5,16 +5,43 @@ type State = Extract<Slide, { type: 'chart' }>;
 
 // Serialized into the standalone deck. All dependencies at runtime are DOM nodes and the bundled GSAP.
 export function createChartPlayer(slides: HTMLElement[], animator: typeof gsap | undefined, print: boolean) {
-  const graphs = new Map<string, HTMLElement>();
+  const graphs = new Map<string, { graph: HTMLElement; host: HTMLElement }>();
   const states = slides.map((slide) => {
     const host = slide.querySelector<HTMLElement>('.chart-host');
     if (!host) return;
     const state: State = JSON.parse(host.dataset.chartState!);
     const graph = host.firstElementChild as HTMLElement;
-    if (!graphs.has(state.chartId)) graphs.set(state.chartId, graph);
-    else if (!print) graph.remove();
-    return { host, state };
+    if (!print) {
+      if (graphs.has(state.chartId)) graph.remove();
+      else {
+        // Keep the rendered milestone intact while the live graph moves between slides.
+        const live = graph.cloneNode(true) as HTMLElement;
+        graph.replaceWith(live);
+        graphs.set(state.chartId, { graph: live, host });
+      }
+    }
+    return { host, state, printGraph: graph };
   });
+  let showingPrint = print;
+  function setPrintView(value: boolean) {
+    if (showingPrint === value) return;
+    showingPrint = value;
+    for (const entry of states) {
+      if (!entry) continue;
+      if (value) entry.host.replaceChildren(entry.printGraph);
+      else entry.printGraph.remove();
+    }
+    if (!value) {
+      for (const { graph, host } of graphs.values()) host.append(graph);
+    }
+  }
+  if (graphs.size) {
+    const media = window.matchMedia('print');
+    window.addEventListener('beforeprint', () => setPrintView(true));
+    window.addEventListener('afterprint', () => setPrintView(false));
+    media.addEventListener('change', () => setPrintView(media.matches));
+    setPrintView(media.matches);
+  }
   let timeline: gsap.core.Timeline | undefined;
 
   function show(from: number, to: number, animate: boolean) {
@@ -22,8 +49,10 @@ export function createChartPlayer(slides: HTMLElement[], animator: typeof gsap |
     timeline = undefined;
     const target = states[to];
     if (!target || print) return;
-    const graph = graphs.get(target.state.chartId)!;
-    if (graph.parentElement !== target.host) target.host.append(graph);
+    const shared = graphs.get(target.state.chartId)!;
+    shared.host = target.host;
+    const graph = shared.graph;
+    if (!showingPrint && graph.parentElement !== target.host) target.host.append(graph);
     const items = Array.from(graph.querySelectorAll<HTMLElement | SVGGElement>('.chart-bar, .flow-node'));
     const headline = graph.querySelector<HTMLElement>('.chart-headline')!;
     const detail = graph.querySelector<SVGGElement>('.chart-detail');

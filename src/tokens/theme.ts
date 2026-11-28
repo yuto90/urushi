@@ -93,6 +93,7 @@ h1.slide-title { font-family: var(--urushi-font-serif); font-size: 54px; line-he
 .custom-frame { height: 100%; overflow: hidden; border-radius: var(--urushi-radius-md); }
 .custom-frame > * { max-width: 100%; }
 .deck-footer { position: fixed; right: 22px; bottom: 18px; z-index: 20; color: var(--urushi-color-muted); font: 15px var(--urushi-font-sans); opacity: 0.86; }
+@page { size: 1920px 1080px; margin: 0; }
 @media print {
   html, body { width: 1920px; height: auto; overflow: visible; background: var(--urushi-color-bg); }
   .urushi-stage { position: static; width: 1920px; height: auto; overflow: visible; }
