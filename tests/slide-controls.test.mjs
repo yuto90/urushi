@@ -34,7 +34,13 @@ test('interactive slide content gets its native click and keyboard actions', asy
 
   await page.mouse.click(1240, 120);
   assert.equal(await position.textContent(), '2 / 2');
+  await page.keyboard.press('Alt+ArrowLeft');
+  assert.equal(await position.textContent(), '2 / 2', 'browser Back must not change slides');
   await page.keyboard.press('Home');
+  for (const key of ['Alt+ArrowRight', 'Control+ArrowRight', 'Meta+ArrowRight']) {
+    await page.keyboard.press(key);
+    assert.equal(await position.textContent(), '1 / 2', key);
+  }
   await page.keyboard.press('Space');
   assert.equal(await position.textContent(), '2 / 2');
 });

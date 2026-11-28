@@ -19,7 +19,8 @@ function DeckFrame({ playback, src, frame, onSlide }: {
       }
     }
     function forwardKey(event: KeyboardEvent) {
-      if (event.defaultPrevented || !frame.current || (document.activeElement !== frame.current && document.fullscreenElement !== frame.current)) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+      if (!frame.current || (document.activeElement !== frame.current && document.fullscreenElement !== frame.current)) return;
       if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
       event.preventDefault();
       frame.current.contentWindow?.postMessage({ type: 'urushi:key', key: event.key }, '*');
@@ -97,6 +98,7 @@ export function PreviewPane({ deck, partials, playback, index, select, onSlide, 
     }
   }
   function presentationKey(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Escape') returnToEditor();
     else if (event.key === 'ArrowRight' || event.key === 'PageDown' || (event.key === ' ' && event.target === event.currentTarget)) step(1);
     else if (event.key === 'ArrowLeft' || event.key === 'PageUp') step(-1);
