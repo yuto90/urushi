@@ -146,6 +146,10 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   await headline('法人向けの伸び');
   await page.getByRole('button', { name: 'この1枚を修正' }).click(); await page.locator('.scope').click();
   await submit('資料全体のタイトルを「年度レビュー」に変更', 4);
+  await page.getByRole('button', { name: 'v2 を表示', exact: true }).click(); await version(2);
+  await headline('成長は下半期に集中');
+  await page.getByRole('button', { name: 'v3 を表示', exact: true }).click(); await version(3);
+  await headline('法人向けの伸び');
   await page.getByLabel('表示する版').selectOption('1'); await version(1);
   await thumb(3).click();
   await headline('10月の成長を支えた契約');
