@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDownToLine, ArrowRight, BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, Download, FileText, FolderClock, History, Layers2, LoaderCircle, MessageSquare, Plus, RotateCcw, Upload } from 'lucide-react';
-import { asset, download, generate, request, type Preview, type Provider } from './api';
-import { storage, type Message, type Project, type Target } from './storage';
+import { ApiError, download, downloadArtifact, generate, request, type CompletedGeneration, type Preview, type Provider } from './api';
+import { ProjectUpdated, storage, type Message, type Project, type Target } from './storage';
 import { Button } from './components/ui/button';
 import { presets, type BackgroundChoice } from '../src/backgrounds';
 import { BackgroundPicker } from './components/BackgroundPicker';
@@ -12,6 +12,9 @@ import { accessSession, login, takeDraft } from './hosted';
 import './styles.css';
 
 const entire = { kind: 'deck' } as const;
+interface Draft { text: string; target: Target }
+const emptyDraft: Draft = { text: '', target: entire };
+const emptyOutline: { text: string; background: BackgroundChoice } = { text: '', background: 'auto' };
 const hosted = import.meta.env.MODE === 'pages';
 const examples = ['年間売上を3つの節目で', '新規事業の提案を5枚で', 'プロジェクトの進捗報告'];
 const phases = { yaml: 'YAML を生成', build: 'HTML をビルド', check: 'レイアウトを検証', fix: '検証結果をもとに自己修正' };
@@ -29,36 +32,45 @@ function App() {
   const [deck, setDeck] = useState<Preview>();
   const [playback, setPlayback] = useState<Playback>();
   const [index, setIndex] = useState(0);
-  const [target, setTarget] = useState<Target>(entire);
-  const [draft] = useState(() => hosted ? takeDraft() : undefined);
-  const [text, setText] = useState(draft?.text ?? '');
-  const [background, setBackground] = useState<BackgroundChoice>(draft?.background ?? 'auto');
+  const [outline, setOutline] = useState(() => hosted ? takeDraft() : emptyOutline);
+  const [draft, setDraft] = useState<Draft>({ text: outline.text, target: entire });
+  const { text, target } = draft;
   const [expires, setExpires] = useState<number>();
   const [provider, setProvider] = useState<Provider>('vertex-gemini');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState('');
-  const [pending, setPending] = useState<Message>();
+  const [attempt, setAttempt] = useState<Message>();
   const [steps, setSteps] = useState<string[]>([]);
   const [chars, setChars] = useState(0);
   const partials = useRef<string[]>([]);
   const partialPaint = useRef<string>(undefined);
   const locked = useRef(false);
   const cache = useRef(new Map<string, Preview>());
-  const drafts = useRef(new Map<string, { text: string; target: Target }>());
+  const drafts = useRef(new Map<string, Draft>());
+  const completedRequest = useRef<{ key: string; result: CompletedGeneration } | undefined>(undefined);
   const upload = useRef<HTMLInputElement>(null);
   const exportMenu = useRef<HTMLDetailsElement>(null);
   const endChat = useRef<HTMLDivElement>(null);
   const activeVersion = project?.versions[version - 1];
 
+  function refreshRecent() {
+    storage.list().then(setRecent).catch((err) => setError(String(err)));
+  }
   useEffect(() => {
     if (hosted) {
       accessSession().then(setExpires).catch((err) => setError(err.message));
       return;
     }
-    storage.list().then(setRecent).catch((err) => setError(String(err)));
+    refreshRecent();
     request<{ provider: Provider }>('/api/config').then((config) => setProvider(config.provider)).catch((err) => setError(String(err)));
   }, []);
+  useEffect(() => {
+    if (hosted || editing) return;
+    const refresh = () => { if (document.visibilityState === 'visible') refreshRecent(); };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [editing]);
   useEffect(() => {
     if (!hosted || !expires) return;
     const reset = () => location.replace('/');
@@ -77,70 +89,100 @@ function App() {
       window.removeEventListener('pageshow', restorePage);
     };
   }, [expires]);
-  useEffect(() => { endChat.current?.scrollIntoView({ block: 'nearest' }); }, [pending, steps, project]);
+  useEffect(() => { endChat.current?.scrollIntoView({ block: 'nearest' }); }, [attempt, steps, project]);
   useEffect(() => {
     if (!project) return;
     const key = project.id + ':' + version;
-    if (text) drafts.current.set(key, { text, target });
+    if (draft.text) drafts.current.set(key, draft);
     else drafts.current.delete(key);
-  }, [project, version, text, target]);
+  }, [project, version, draft]);
 
   async function perform(work: () => Promise<void>) {
     if (locked.current) return;
-    locked.current = true; setBusy(true); setError('');
-    try { await work(); } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    locked.current = true; setBusy(true); setError(''); setAttempt(undefined);
+    try { await work(); } catch (err) {
+      if (err instanceof ProjectUpdated) remember(err.latest);
+      setError(err instanceof Error ? err.message : String(err));
+    }
     finally { locked.current = false; setBusy(false); }
   }
   function show(media: Preview, at: number) {
     const page = Math.max(0, Math.min(at, media.slides.length - 1));
     setDeck(media); setIndex(page); setPlayback({ source: media, index: page, mode: 'seek' });
   }
-  async function mediaFor(doc: Project, number: number) {
+  async function mediaFor(doc: Project, number: number, operation?: (media: Preview) => Promise<void>) {
     const key = doc.id + ':' + number;
-    let media = cache.current.get(key);
-    if (!media) {
-      media = await request<Preview>('/api/render', { yaml: doc.versions[number - 1].yaml });
-      cache.current.set(key, media);
+    const cached = cache.current.get(key);
+    // Saved YAML survives a server restart or an expired hosted render job.
+    if (cached) {
+      try {
+        if (operation) await operation(cached);
+        else await request(`/api/jobs/${cached.id}`);
+        return cached;
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 404)) throw err;
+      }
     }
+    const media = await request<Preview>('/api/render', { yaml: doc.versions[number - 1].yaml });
+    cache.current.set(key, media);
+    if (operation) await operation(media);
     return media;
   }
   function remember(doc: Project) {
     setProject(doc); setRecent((items) => [doc, ...items.filter((item) => item.id !== doc.id)]);
   }
-  async function open(doc: Project, number: number, at = 0) {
+  async function open(doc: Project, number: number, at?: number) {
     const media = await mediaFor(doc, number);
-    const draft = drafts.current.get(doc.id + ':' + number);
+    const savedDraft = drafts.current.get(doc.id + ':' + number) ?? emptyDraft;
     setProject(doc); setVersion(number); setEditing(true);
-    setText(draft?.text ?? ''); setTarget(draft?.target ?? entire); show(media, at);
+    setDraft(savedDraft);
+    show(media, at ?? (savedDraft.target.kind === 'deck' ? 0 : savedDraft.target.index));
+  }
+  async function openRecent(doc: Project) {
+    const latest = hosted ? doc : await storage.get(doc.id);
+    if (!latest) {
+      setRecent(items => items.filter(item => item.id !== doc.id));
+      throw new Error('この資料はブラウザーの保存先に見つかりません');
+    }
+    await open(latest, latest.versions.length);
   }
   function openChatVersion(number: number) {
     if (!project) return;
     const { target } = project.versions[number - 1];
     void perform(() => open(project, number, target.kind === 'deck' ? 0 : target.index));
   }
-  function home() {
-    drafts.current.clear();
-    setBackground('auto');
+  function home(startNew = false) {
+    const next = startNew ? emptyOutline : outline;
+    if (startNew) setOutline(next);
+    completedRequest.current = undefined;
     cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
-    setPlayback(undefined); setText(''); setTarget(entire); setError(''); setPending(undefined);
-    if (!hosted) storage.list().then(setRecent).catch((err) => setError(String(err)));
+    setPlayback(undefined); setDraft({ text: next.text, target: entire }); setError(''); setAttempt(undefined);
+    if (!hosted) refreshRecent();
   }
   function send() {
     const instruction = text.trim();
     if (!instruction) return;
-    if (hosted && !expires) { login(text, background); return; }
+    if (hosted && !expires) { login(text, outline.background); return; }
     void perform(async () => {
+      if (!hosted && project) await storage.checkVersion(project);
       const next = (project?.versions.length ?? 0) + 1;
       const user: Message = { role: 'user', text: instruction, version: next, scope: targetLabel(target, deck) };
-      setPending(user); setSteps([]); setChars(0); setEditing(true); setText('');
+      setAttempt(user); setSteps([]); setChars(0); setEditing(true);
+      // Only settle the cleared composer if the user has not begun another request.
+      const cleared: Draft = { text: '', target };
+      setDraft(current => current === draft ? cleared : current);
       try {
+        const background = activeVersion ? undefined : outline.background;
+        const key = JSON.stringify([project?.id, version, target, provider, instruction, background]);
+        const previous = completedRequest.current;
         const result = await generate({ overview: instruction, provider, yaml: activeVersion?.yaml,
-          target: activeVersion ? target : undefined, background: activeVersion ? undefined : background }, (event) => {
+          target: activeVersion ? target : undefined, background }, (event) => {
           if (event.type === 'phase') {
             setSteps((values) => [...values, phases[event.phase] + `（${event.iteration}回目）`]);
             if (event.phase === 'fix') setChars(0);
           }
           if (event.type === 'text') setChars(event.chars);
+          if (event.type === 'done') completedRequest.current = { key, result: event };
           if (event.type === 'preview') {
             if (event.from === 0) {
               const bg = event.background;
@@ -149,7 +191,7 @@ function App() {
             partials.current.splice(event.from, partials.current.length, ...event.markup);
             show(event.preview, event.preview.slides.length - 1);
           }
-        });
+        }, previous?.key === key ? previous.result : undefined);
         const reply: Message = { role: 'assistant', version: next, text: project
           ? `${target.kind === 'transition' ? '指定した区間の動き' : target.kind === 'slide' ? (target.index + 1) + '枚目' : '資料全体'}を修正しました。`
           : `${result.preview.slides.length}枚の資料を作成しました。` };
@@ -159,15 +201,18 @@ function App() {
           versions: [...(project?.versions ?? []), { yaml: result.yaml, parent: version, target }],
         };
         if (!hosted) await storage.save(doc, next - 1);
+        completedRequest.current = undefined;
         cache.current.set(doc.id + ':' + next, result.preview);
-        remember(doc); setVersion(next); setTarget(entire);
+        if (project) drafts.current.delete(project.id + ':' + version);
+        else setOutline(emptyOutline);
+        remember(doc); setVersion(next); setAttempt(undefined); setDraft(current => current === cleared ? emptyDraft : current);
         show(result.preview, target.kind === 'deck' ? (project ? index : 0) : target.index);
       } catch (err) {
-        setText(instruction);
+        setDraft(current => current === cleared ? draft : current);
         if (deck) show(deck, index);
         else { setDeck(undefined); setPlayback(undefined); setEditing(false); }
         throw err;
-      } finally { setPending(undefined); setSteps([]); }
+      } finally { setSteps([]); }
     });
   }
   function restore() {
@@ -180,7 +225,7 @@ function App() {
         messages: [...project.messages, { role: 'assistant', version: next, text: `v${version} を復元しました。` }] };
       if (!hosted) await storage.save(doc, latest);
       cache.current.set(doc.id + ':' + next, deck);
-      remember(doc); setVersion(next); setText(''); setTarget(entire); show(deck, index);
+      remember(doc); setVersion(next); setDraft(emptyDraft); show(deck, index);
     });
   }
   function loadBackup(file?: File) {
@@ -190,30 +235,31 @@ function App() {
       const doc = { ...readBackup(await file.text()), id: crypto.randomUUID(), updatedAt: new Date().toISOString() };
       const media = await mediaFor(doc, doc.versions.length);
       if (!hosted) await storage.save(doc, 0);
-      remember(doc); setVersion(doc.versions.length); setTarget(entire);
-      setText(''); setEditing(true); show(media, 0);
+      remember(doc); setVersion(doc.versions.length); setDraft(emptyDraft); setEditing(true); show(media, 0);
     });
   }
   function exportFile(format: string) {
     if (!project || !deck) return;
     if (exportMenu.current) exportMenu.current.open = false;
     void perform(async () => {
-      const filename = `${project.title}-v${version}.${format}`;
       if (format === 'json') {
-        const url = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }));
-        download(url, filename); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } else if (format === 'html') download(asset(deck, 'html') + '?download=1', filename);
-      else {
-        setExporting(format.toUpperCase());
-        try {
-          await request(`/api/jobs/${deck.id}/export`, {});
-          download(`/api/jobs/${deck.id}/download-${format}`, filename);
-        } finally { setExporting(''); }
+        download(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), `${project.title}-v${version}.json`);
+        return;
       }
+      setExporting(format.toUpperCase());
+      try {
+        const filename = `${deck.title}-v${version}.${format}`;
+        const media = await mediaFor(project, version, source => downloadArtifact(source, format, filename));
+        if (media.id !== deck.id) setDeck(media);
+      } finally { setExporting(''); }
     });
   }
   function edit(scope: Target) {
-    setTarget(scope); document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus();
+    setDraft(current => ({ ...current, target: scope })); document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus();
+  }
+  function setText(text: string) {
+    if (!project) setOutline(current => ({ ...current, text }));
+    setDraft(current => ({ ...current, text }));
   }
   const comparison = activeVersion?.target.kind === 'transition' ? { parent: activeVersion.parent, version, index: activeVersion.target.index } : undefined;
   function compare(before: boolean) {
@@ -225,16 +271,16 @@ function App() {
   }
   const composer = <Composer text={text} setText={setText} send={send} scope={targetLabel(target, deck)}
     clearScope={() => edit(entire)} provider={provider} setProvider={setProvider} home={!editing} busy={busy} fixedModel={hosted}>
-    {!editing && <BackgroundPicker value={background} change={setBackground}/>}
+    {!editing && <BackgroundPicker value={outline.background} change={background => setOutline(current => ({ ...current, background }))}/>}
   </Composer>;
   const notice = error && <div className="error" role="alert"><CircleAlert size={16}/><span>{error}</span></div>;
   return <div className={editing ? 'studio' : 'home'}>
     <header className="app-header">
-      <div className="header-start"><button className="brand" onClick={home} disabled={busy} aria-label="Urushi ホーム"><span className="brand-mark" aria-hidden="true"/><span>Urushi</span></button>
+      <div className="header-start"><button className="brand" onClick={() => home()} disabled={busy} aria-label="Urushi ホーム"><span className="brand-mark" aria-hidden="true"/><span>Urushi</span></button>
         {editing && <><span className="header-divider"/><span className="document-name">{deck?.title ?? project?.title ?? '新しい資料'}</span></>}</div>
       <div className="header-actions">{hosted && (expires
         ? <Button variant="ghost" disabled={busy} onClick={() => location.assign('/cdn-cgi/access/logout')}>ログアウト</Button>
-        : <Button variant="outline" onClick={() => login(text, background)}>メールでログイン</Button>)}{editing ? <>
+        : <Button variant="outline" onClick={() => login(text, outline.background)}>メールでログイン</Button>)}{editing ? <>
         {activeVersion && <label className="versions"><History size={15}/><select aria-label="表示する版" value={version} disabled={busy}
           onChange={(e) => void perform(() => open(project!, Number(e.target.value), index))}>
           {project!.versions.map((_v, i) => <option key={i} value={i + 1}>v{i + 1}{i === project!.versions.length - 1 ? '（最新）' : ''}</option>).reverse()}</select><ChevronDown size={12}/></label>}
@@ -242,7 +288,7 @@ function App() {
         {project && <details ref={exportMenu} className="export-menu"><summary aria-label="書き出し" className={busy ? 'inert' : ''}>{exporting ? <><LoaderCircle size={15} className="spin"/>{exporting} を書き出し中</> : <><Download size={15}/>書き出し<ChevronDown size={12}/></>}</summary>
           <div>{[['html', '単体 HTML'], ['pdf', 'PDF'], ['pptx', 'PowerPoint（PPTX）'], ['json', 'バックアップ JSON']].map(([format, label]) =>
             <button key={format} disabled={busy} onClick={() => exportFile(format)}><ArrowDownToLine size={14}/>{label}</button>)}</div></details>}
-        <Button variant="ghost" size="icon" disabled={busy} onClick={home} aria-label="新規作成"><Plus size={19}/></Button></>
+        <Button variant="ghost" size="icon" disabled={busy} onClick={() => home(true)} aria-label="新規作成"><Plus size={19}/></Button></>
         : (!hosted || expires) && <Button variant="outline" disabled={busy} onClick={() => upload.current?.click()}><Upload size={15}/>JSON を読み込む</Button>}</div>
       <input hidden type="file" accept=".json,application/json" ref={upload} aria-label="バックアップを読み込む"
         onChange={(e) => { loadBackup(e.target.files?.[0]); e.target.value = ''; }}/>
@@ -255,15 +301,15 @@ function App() {
       {hosted && !expires && <p className="demo-note">資料を生成するには、許可されたメールアドレスでログインしてください。</p>}
       {notice}
       {recent.length > 0 && <section className="recent"><h2><FolderClock size={17}/>最近の資料</h2>
-        {recent.map((doc) => <button key={doc.id} disabled={busy} onClick={() => void perform(() => open(doc, doc.versions.length))}>
+        {recent.map((doc) => <button key={doc.id} disabled={busy} onClick={() => void perform(() => openRecent(doc))}>
           <FileText size={17}/><strong>{doc.title}</strong><small>v{doc.versions.length}</small><ChevronRight size={15}/></button>)}</section>}
     </div></main> : <main className="workspace">
       <section className="chat-pane" aria-label="チャット"><h2 className="chat-title"><MessageSquare size={17}/>チャット</h2>
-        <div className="messages" role="log">{[...(project?.messages ?? []), ...(pending ? [pending] : [])].map((msg, i) =>
+        <div className="messages" role="log">{[...(project?.messages ?? []), ...(attempt ? [attempt] : [])].map((msg, i) =>
           <div className={'message ' + msg.role} key={i}>{msg.role === 'assistant' && <span className="assistant-icon"><Layers2 size={15}/></span>}
             <div>{msg.scope && <small>{msg.scope}</small>}<p>{msg.text}</p>{msg.role === 'assistant' &&
             <button disabled={busy} className="version-link" onClick={() => openChatVersion(msg.version)}>v{msg.version} を表示<ChevronRight size={12}/></button>}</div></div>)}
-          {pending && <div className="progress" role="status">{steps.map((step, i) => <div key={i}>
+          {attempt && busy && <div className="progress" role="status">{steps.map((step, i) => <div key={i}>
             {i === steps.length - 1 ? <LoaderCircle size={15} className="spin"/> : <Check size={15}/>}
             <span>{step}</span></div>)}<small>{chars.toLocaleString()}文字受信</small></div>}
           {notice}<div ref={endChat}/>

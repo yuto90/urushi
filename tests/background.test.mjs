@@ -102,6 +102,9 @@ test('the thumbnail and standalone deck paint the shared HTML behind the content
     }));
     if (i + 1 < deck.slides.length) await page.mouse.click(930, 480);
   }
+  await page.emulateMedia({ media: 'print' });
+  assert.deepEqual(await page.locator('.slide').evaluateAll(slides =>
+    slides.map(slide => getComputedStyle(slide).printColorAdjust)), deck.slides.map(() => 'exact'));
 });
 
 test('only a visual deck-wide request unlocks existing artwork', async () => {

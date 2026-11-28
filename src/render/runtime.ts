@@ -149,16 +149,34 @@ export const deckRuntimeJs = `
   function next() { if (current + 1 < slides.length) go(current + 1); }
   function prev() { go(current - 1); }
 
+  function isControlEvent(event) {
+    var target = event.target;
+    return event.defaultPrevented || (target instanceof Element && (target.isContentEditable ||
+      target.closest('a[href], button, input, select, textarea, label, summary, audio[controls], video[controls]')));
+  }
+
   document.addEventListener('keydown', function (event) {
+    if (event.altKey || event.ctrlKey || event.metaKey || isControlEvent(event)) return;
     if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'PageDown') { event.preventDefault(); next(); }
     if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); prev(); }
     if (event.key === 'Home') { event.preventDefault(); go(0); }
     if (event.key === 'End') { event.preventDefault(); go(slides.length - 1); }
   });
+  var pressedPointerType;
+  document.addEventListener('pointerdown', function (event) {
+    pressedPointerType = event.pointerType;
+  }, { passive: true });
   document.addEventListener('click', function (event) {
-    if (params.has('print')) return;
+    // WebKit can report a touch tap as a mouse click after its touch pointerdown.
+    var pointerType = pressedPointerType || event.pointerType;
+    pressedPointerType = undefined;
+    if (params.has('print') || isControlEvent(event)) return;
     var x = event.clientX || 0;
     if (x > window.innerWidth * 0.72) next();
+    else if (window.parent === window && current > 0 && event.detail > 0 && x < window.innerWidth * 0.28) {
+      var touch = pointerType ? pointerType === 'touch' : window.matchMedia('(pointer: coarse)').matches;
+      if (touch) prev();
+    }
   });
   if (stage && !params.has('print')) new ResizeObserver(scaleDeck).observe(stage);
   window.addEventListener('message', function (event) {
@@ -186,13 +204,19 @@ export const deckRuntimeJs = `
     playCurrent: function () { playSlide(slides[current]); }
   };
 
-  scaleDeck();
-  var initial = 0;
-  if (window.location.hash.indexOf('#/') === 0) {
-    var slideNumber = Number(window.location.hash.slice(2));
-    if (slideNumber >= 1) initial = slideNumber - 1;
+  function linkedSlide() {
+    var hash = window.location.hash;
+    if (!hash) return 0;
+    if (hash.indexOf('#/') !== 0) return;
+    var slideNumber = Number(hash.slice(2));
+    if (Number.isSafeInteger(slideNumber) && slideNumber >= 1) return slideNumber - 1;
   }
-  go(initial, { hash: false, animate: false, notify: false });
+  window.addEventListener('hashchange', function () {
+    var index = linkedSlide();
+    if (index !== undefined && index !== current) go(index, { hash: false, animate: false });
+  });
+  scaleDeck();
+  go(linkedSlide() ?? 0, { hash: false, animate: false, notify: false });
   if (!staticMode) window.requestAnimationFrame(function () { playSlide(slides[current]); });
 })();
 `;

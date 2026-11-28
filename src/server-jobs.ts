@@ -13,6 +13,7 @@ import { backgroundPaint } from './render/background.js';
 import { backgroundKey } from './schema/background.js';
 import { renderSlide } from './render/html.js';
 import type { BackgroundChoice } from './backgrounds.js';
+import { builtInAnimations } from './animations/index.js';
 import type { Deck } from './schema/index.js';
 
 export interface Job {
@@ -67,7 +68,7 @@ export function subscribe(job: Job, response: ServerResponse, after: number) {
   response.on('close', () => { clearInterval(heartbeat); job.subscribers.delete(response); });
 }
 
-export async function runGenerationJob(job: Job, revision?: Revision, background?: BackgroundChoice) {
+export async function runGenerationJob(job: Job, revision?: Revision, animations = builtInAnimations, background?: BackgroundChoice) {
   try {
     let previousIteration = 0;
     const options: Parameters<typeof generateWithFixLoop>[0] = {
@@ -80,7 +81,7 @@ export async function runGenerationJob(job: Job, revision?: Revision, background
         const from = previous && iteration === previousIteration && backgroundKey(previous.background) === backgroundKey(deck.background)
           ? previous.slides.length : 0;
         const snapshot = job.snapshots.push(deck);
-        const markup = deck.slides.slice(from).map((slide, offset) => renderSlide(deck, slide, from + offset));
+        const markup = deck.slides.slice(from).map((slide, offset) => renderSlide(deck, slide, from + offset, animations));
         publish(job, { type: 'preview', preview: previewInfo(job.id, deck, snapshot), from, markup,
           background: from === 0 && deck.background
             ? ('preset' in deck.background ? deck.background : { paint: backgroundPaint(deck.background) }) : undefined });

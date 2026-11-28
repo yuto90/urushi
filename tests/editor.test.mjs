@@ -182,6 +182,7 @@ test('edit, compare, present, restore, export and resume through the editor', { 
       page.getByRole('button', { name: label, exact: true }).click(),
     ]); await downloaded.saveAs(join(files, file));
     assert.equal(await downloaded.failure(), null);
+    assert.equal(downloaded.suggestedFilename(), `年間売上レポート-v5.${file.split('.').at(-1)}`);
   }
   for (const [label,file] of [['単体 HTML','deck.html'],['PDF','deck.pdf'],['PowerPoint（PPTX）','deck.pptx'],['バックアップ JSON','backup.json']]) {
     await download(label, file);
@@ -204,7 +205,7 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   assert.equal(await page.getByRole('radio', { name: '自動' }).isChecked(), true);
   await page.locator('.recent button').first().click(); await version(5);
   await page.getByLabel('表示する版').selectOption('1'); await version(1);
-  assert.equal(await draft.inputValue(), '');
+  assert.equal(await draft.inputValue(), '元の版で検討中の依頼');
 
   await page.reload();
   await page.getByRole('heading', { name: '最近の資料' }).waitFor();
@@ -255,6 +256,54 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   assert.deepEqual(errors, []);
 });
 
+test('reopening recent projects keeps the new outline and resumes each scoped request', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(base);
+  const draft = page.getByRole('textbox', { name: '修正の依頼' });
+  const outline = page.getByRole('textbox', { name: '資料の要望' });
+  const home = page.getByRole('button', { name: 'Urushi ホーム' });
+  const recent = page.locator('.recent');
+  const slide = page.frameLocator('.deck-frame').locator('.slide.active');
+
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  await page.locator('.thumb').nth(2).click();
+  await page.getByRole('button', { name: 'この1枚を修正' }).click();
+  await draft.fill('請求書の問い合わせ件数を強調');
+  await home.click();
+
+  await page.getByRole('button', { name: '年間売上を3つの節目で' }).click();
+  await page.getByRole('textbox', { name: '資料の要望' }).press('Enter');
+  await page.getByLabel('表示する版').waitFor();
+  await page.locator('.thumb').nth(1).click();
+  await page.getByRole('button', { name: 'この区間を修正' }).click();
+  await draft.fill('下半期の棒を少し遅く強調');
+  await home.click();
+  assert.equal(await outline.inputValue(), '');
+  await outline.fill('会議資料を作る前に月報と年間売上を確認する');
+  await page.getByRole('radio', { name: '波紋' }).check();
+
+  await recent.getByRole('button', { name: /11月の問い合わせ/ }).click();
+  assert.equal(await draft.inputValue(), '請求書の問い合わせ件数を強調');
+  await page.getByRole('button', { name: '対象：3枚目を解除' }).waitFor();
+  await slide.getByRole('heading', { name: '請求書の発行が全体の32％を占める' }).waitFor();
+  await home.click();
+  assert.equal(await outline.inputValue(), '会議資料を作る前に月報と年間売上を確認する');
+  assert.equal(await page.getByRole('radio', { name: '波紋' }).isChecked(), true);
+  await recent.getByRole('button', { name: /年間売上/ }).click();
+  assert.equal(await draft.inputValue(), '下半期の棒を少し遅く強調');
+  await page.getByRole('button', { name: /年間売上 → 下半期の切り替えを解除/ }).waitFor();
+  await slide.getByRole('heading', { name: '成長は下半期に集中' }).waitFor();
+  await page.getByRole('button', { name: '新規作成' }).click();
+  assert.equal(await outline.inputValue(), '');
+  assert.equal(await page.getByRole('radio', { name: '自動' }).isChecked(), true);
+  await page.reload();
+  await recent.getByRole('button', { name: /年間売上/ }).click();
+  assert.equal(await draft.inputValue(), '');
+});
+
 test('presentation navigation keeps the selected thumbnail visible in a narrow filmstrip', async (t) => {
   const base = await localApi(t);
   const browser = await launchChromium();
@@ -282,4 +331,355 @@ test('presentation navigation keeps the selected thumbnail visible in a narrow f
   await active.getByRole('heading', { name: '12月に取り組みたいこと' }).waitFor();
   await page.evaluate(() => document.exitFullscreen());
   assert.equal(await visible(), true, 'the first thumbnail should be visible when navigating back');
+});
+
+test('handouts use the title and number of the displayed version', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(base);
+  const backup = JSON.parse(await readFile(resolve('docs/qa/bar-chart-labels/support-review.json'), 'utf8'));
+  const originalTitle = backup.title;
+  backup.title = '12月の問い合わせ改善方針';
+  backup.versions.push({ parent: 1, target: { kind: 'deck' }, yaml: backup.versions[0].yaml.replace(originalTitle, backup.title) });
+  await page.locator('input[type=file]').setInputFiles({ name: 'review.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+  const versions = page.getByLabel('表示する版');
+  for (const [version, title] of [[2, backup.title], [1, originalTitle]]) {
+    await versions.selectOption(String(version));
+    await page.waitForFunction(expected => document.querySelector('.document-name')?.textContent === expected, title);
+    await page.getByLabel('書き出し', { exact: true }).click();
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: '単体 HTML' }).click();
+    assert.equal((await downloading).suggestedFilename(), `${title}-v${version}.html`);
+  }
+});
+
+test('saved versions recover missing render jobs for previews and downloads', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(base);
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  const slide = page.frameLocator('.deck-frame').locator('.slide.active');
+  await slide.getByRole('heading', { name: '12月に取り組みたいこと' }).waitFor();
+  const src = () => page.locator('.deck-frame').getAttribute('src');
+  const edit = page.getByRole('textbox', { name: '修正の依頼' });
+  await page.getByRole('button', { name: 'この1枚を修正' }).click();
+  await edit.fill('見出しを「会議で決めたいこと」に変更');
+  await edit.press('Enter');
+  await slide.getByRole('heading', { name: '会議で決めたいこと' }).waitFor();
+  const first = await src();
+  const expiredPath = new URL(first).pathname.replace(/\/html$/, '');
+  await page.route('**' + expiredPath + '**', route => route.fulfill({ status: 404, json: { error: 'job not found' } }));
+  const renders = [];
+  page.on('request', req => { if (new URL(req.url()).pathname === '/api/render') renders.push(req.postDataJSON().yaml); });
+  await page.getByRole('button', { name: 'この1枚を修正' }).click();
+  await edit.fill('この修正依頼を書きかけのまま配布する');
+  await page.getByLabel('書き出し', { exact: true }).click();
+  const downloading = page.waitForEvent('download', { timeout: 30000 }).catch(() => null);
+  await page.getByRole('button', { name: 'PDF' }).click();
+  const file = await downloading;
+  assert.ok(file && !(await file.failure()), 'the PDF must download after its job expires');
+  assert.equal(file.suggestedFilename(), '11月の問い合わせ対応と12月の改善提案-v2.pdf');
+  const pdf = await readFile(await file.path());
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  assert.equal(renders.length, 1);
+  const thumb = page.locator('.thumb iframe').first();
+  await page.waitForFunction(old => !document.querySelector('.thumb iframe').src.includes(old), expiredPath);
+  assert.equal(await edit.inputValue(), 'この修正依頼を書きかけのまま配布する');
+
+  const secondPath = new URL(await thumb.getAttribute('src')).pathname.replace(/\/thumb$/, '');
+  await page.route('**' + secondPath + '**', route => route.fulfill({ status: 404, json: { error: 'job not found' } }));
+  await page.getByRole('button', { name: 'v2 を表示' }).click();
+  await page.waitForFunction(old => document.querySelector('.deck-frame').src !== old, first);
+  await slide.getByRole('heading', { name: '会議で決めたいこと' }).waitFor();
+  assert.match(renders[0], /会議で決めたいこと/);
+  assert.deepEqual(renders, [renders[0], renders[0]]);
+
+  await page.route('**/api/jobs/*/export', route => route.fulfill({ status: 503, json: { error: '書き出しを利用できません' } }));
+  await page.getByLabel('書き出し', { exact: true }).click();
+  await page.getByRole('button', { name: 'PDF' }).click();
+  await page.getByRole('alert').getByText('書き出しを利用できません').waitFor();
+  assert.equal(renders.length, 2, 'other HTTP failures must not regenerate the preview');
+});
+
+test('a second tab can review a newer version without losing its scoped request or running the model', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const first = await context.newPage();
+  await first.goto(base);
+  await first.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  const heading = page => page.frameLocator('.deck-frame').locator('.slide.active h1');
+  await heading(first).waitFor();
+  const second = await context.newPage();
+  await second.goto(base);
+  await second.locator('.recent button').first().click();
+  await second.locator('.thumb').nth(2).click();
+  await second.getByRole('button', { name: 'この1枚を修正' }).click();
+  const field = second.getByRole('textbox', { name: '修正の依頼' });
+  const instruction = '見出しを「請求書の再発行を改善する」に変更';
+  await field.fill(instruction);
+  const reader = await context.newPage();
+  await reader.goto(base);
+  const recent = reader.locator('.recent button').first();
+  await recent.getByText('v1', { exact: true }).waitFor();
+
+  await first.getByRole('button', { name: 'この1枚を修正' }).click();
+  await first.getByRole('textbox', { name: '修正の依頼' }).fill('見出しを「次回の方針を確認」に変更');
+  await first.getByRole('button', { name: '送信' }).click();
+  await heading(first).getByText('次回の方針を確認').waitFor();
+
+  await recent.click();
+  await heading(reader).waitFor();
+  assert.equal(await reader.getByLabel('表示する版').inputValue(), '2', 'an already-open home must reopen the saved version');
+  await heading(reader).getByText('次回の方針を確認').waitFor();
+  await reader.getByRole('button', { name: 'Urushi ホーム' }).click();
+  await recent.getByText('v2', { exact: true }).waitFor();
+
+  let runs = 0;
+  second.on('request', req => { if (new URL(req.url()).pathname === '/api/generate') runs++; });
+  await second.getByRole('button', { name: '送信' }).click();
+  await second.getByRole('alert').waitFor();
+  assert.equal(runs, 0, 'a known stale version must be surfaced before generation');
+  const history = second.getByLabel('表示する版');
+  assert.equal(await history.inputValue(), '1');
+  await history.selectOption('2');
+  await second.waitForFunction(() => document.querySelector('.versions select').value === '2');
+  await history.selectOption('1');
+  await second.waitForFunction(() => document.querySelector('.versions select').value === '1');
+  assert.equal(await field.inputValue(), instruction);
+  assert.match(await second.locator('.scope').innerText(), /3枚目/);
+  await second.getByRole('button', { name: '送信' }).click();
+  await heading(second).getByText('請求書の再発行を改善する').waitFor();
+  assert.equal(await history.inputValue(), '3');
+  assert.equal(runs, 1);
+  await reader.bringToFront();
+  await reader.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await recent.getByText('v3', { exact: true }).waitFor();
+  await history.selectOption('2');
+  await second.locator('.thumb').first().click();
+  await heading(second).getByText('次回の方針を確認').waitFor();
+
+  // Restore writes without generating. Its transaction must also retain the intervening version.
+  const firstHistory = first.getByLabel('表示する版');
+  await firstHistory.selectOption('1');
+  const restore = first.getByRole('button', { name: 'この版を復元' });
+  await restore.click();
+  await first.getByRole('alert').waitFor();
+  assert.equal(await firstHistory.locator('option').count(), 3);
+  assert.equal(await firstHistory.inputValue(), '1');
+  await restore.click();
+  await first.waitForFunction(() => document.querySelector('.versions select').value === '4');
+});
+
+test('presentation works within the viewport when native fullscreen is unavailable', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.addInitScript(() => Object.defineProperty(Element.prototype, 'requestFullscreen', { configurable: true, value: undefined }));
+  await page.goto(base);
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  const frame = page.frameLocator('.deck-frame');
+  await page.locator('.thumb').nth(2).tap();
+  const editorFrame = await page.locator('.deck-frame').elementHandle();
+  await page.getByRole('button', { name: 'この1枚を修正' }).tap();
+  const draft = page.getByRole('textbox', { name: '修正の依頼' });
+  await draft.fill('会議で確認してから修正する');
+  const present = page.getByRole('button', { name: '全画面で発表' });
+  await present.tap();
+  const presentation = page.getByRole('dialog', { name: 'スライド発表' });
+  await presentation.waitFor({ timeout: 3000 });
+  const bounds = await presentation.boundingBox();
+  assert.deepEqual(bounds, { x: 0, y: 0, width: 390, height: 844 });
+  const browserBackAllowed = await presentation.evaluate(target => target.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true,
+  })));
+  assert.ok(browserBackAllowed, 'the presentation must leave browser Back available');
+  await presentation.getByRole('button', { name: '次の節目' }).tap();
+  await frame.getByRole('heading', { name: '管理者向けの再発行手順を先に改善する' }).waitFor();
+  await presentation.getByRole('button', { name: '前の節目' }).tap();
+  await presentation.getByText('3 / 5', { exact: true }).waitFor();
+  await presentation.getByRole('button', { name: '編集に戻る' }).tap();
+  await presentation.waitFor({ state: 'hidden' });
+  assert.equal(await editorFrame.evaluate(node => node === document.querySelector('.deck-frame')), true);
+  assert.equal(await draft.inputValue(), '会議で確認してから修正する');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '全画面で発表');
+
+  await page.evaluate(() => Object.defineProperty(Element.prototype, 'requestFullscreen', {
+    value: () => Promise.reject(new Error('native fullscreen unavailable')),
+  }));
+  await present.tap();
+  await presentation.waitFor();
+  await page.keyboard.press('End');
+  await presentation.getByText('5 / 5', { exact: true }).waitFor();
+  await page.keyboard.press('ArrowLeft');
+  await presentation.getByText('4 / 5', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await presentation.waitFor({ state: 'hidden' });
+});
+
+test('a generation response preserves the next request being written and its slide', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const first = '見出しを「再発行の相談が64件」に変更';
+  const next = '見出しを「管理者からの相談が44件」に変更';
+  for (const fails of [false, true]) {
+    await t.test(fails ? 'the submitted request fails' : 'the submitted request succeeds', async (t) => {
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      await page.goto(base);
+      await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+      await page.locator('.thumb').nth(2).click();
+      await page.getByRole('button', { name: 'この1枚を修正' }).click();
+      const field = page.getByRole('textbox', { name: '修正の依頼' });
+      await field.fill(first);
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      await page.route('**/api/jobs/*/yaml', async route => {
+        await gate;
+        if (fails) await route.abort('internetdisconnected');
+        else await route.continue();
+      }, { times: 1 });
+      const reading = page.waitForRequest('**/api/jobs/*/yaml');
+      await page.getByRole('button', { name: '送信' }).click();
+      await reading;
+      await field.fill(next);
+      release();
+      if (fails) {
+        await page.getByRole('alert').waitFor();
+        await page.getByRole('log').getByText(first, { exact: true }).waitFor({ timeout: 3000 });
+      } else {
+        await page.waitForFunction(() => document.querySelector('.versions select').value === '2');
+      }
+      assert.equal(await field.inputValue(), next);
+      assert.deepEqual(await page.locator('.scope').allTextContents(), ['対象：3枚目']);
+      const submitted = page.waitForRequest('**/api/generate');
+      await page.getByRole('button', { name: '送信' }).click();
+      const body = (await submitted).postDataJSON();
+      assert.equal(body.overview, next);
+      assert.deepEqual(body.target, { kind: 'slide', index: 2 });
+      await page.frameLocator('.deck-frame').getByRole('heading', { name: '管理者からの相談が44件' }).waitFor();
+    });
+  }
+});
+
+test('retry reads the completed revision before starting another generation', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(base);
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  await page.locator('.thumb').nth(2).click();
+  const edit = page.getByRole('button', { name: 'この1枚を修正' });
+  const field = page.getByRole('textbox', { name: '修正の依頼' });
+  const send = page.getByRole('button', { name: '送信' });
+  let generations = 0;
+  page.on('request', req => { if (new URL(req.url()).pathname === '/api/generate') generations++; });
+  let status = 503;
+  let missing;
+  const reads = [];
+  await page.route('**/api/jobs/*/yaml', route => {
+    const url = route.request().url();
+    reads.push(url);
+    const failure = url === missing ? 404 : status;
+    return failure ? route.fulfill({ status: failure, json: { error: '結果を取得できません' } }) : route.continue();
+  });
+  const fail = async () => {
+    const response = page.waitForResponse('**/api/jobs/*/yaml');
+    await send.click();
+    await response;
+    await page.getByRole('alert').waitFor();
+  };
+  await edit.click();
+  await field.fill('見出しを「請求書の再発行は64件」に変更');
+  await fail();
+  assert.equal(generations, 1);
+  status = 403;
+  await fail();
+  assert.equal(generations, 1, 'denied access must not start a new generation');
+  status = 0;
+  await send.click();
+  await page.frameLocator('.deck-frame').getByRole('heading', { name: '請求書の再発行は64件' }).waitFor();
+  assert.equal(generations, 1);
+  assert.equal(new Set(reads).size, 1);
+
+  await edit.click();
+  await field.fill('見出しを「管理者からの依頼は44件」に変更');
+  status = 503;
+  await fail();
+  missing = reads.at(-1);
+  status = 0;
+  await send.click();
+  await page.frameLocator('.deck-frame').getByRole('heading', { name: '管理者からの依頼は44件' }).waitFor();
+  assert.equal(generations, 3, 'a missing completed job needs one replacement');
+  assert.deepEqual(reads.slice(-3, -1), [missing, missing]);
+  assert.notEqual(reads.at(-1), missing);
+});
+
+test('a new deck retries the completed result only while its background choice matches', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(base);
+  const requested = [];
+  page.on('request', req => {
+    if (new URL(req.url()).pathname === '/api/generate') requested.push(req.postDataJSON().background);
+  });
+  const outline = page.getByRole('textbox', { name: '資料の要望' });
+  const submit = page.getByRole('button', { name: '送信' });
+  const grid = page.getByRole('radio', { name: '青図' });
+  await outline.fill('年間売上を3つの節目で');
+  await grid.check();
+  await page.route('**/api/jobs/*/yaml', route => route.fulfill({ status: 503, body: '' }), { times: 2 });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await Promise.all([page.waitForResponse('**/api/jobs/*/yaml'), submit.click()]);
+    await page.getByRole('alert').waitFor();
+    assert.equal(await outline.inputValue(), '年間売上を3つの節目で');
+    assert.equal(await grid.isChecked(), true);
+    assert.deepEqual(requested, ['grid']);
+  }
+  await page.getByRole('radio', { name: 'AIで描く' }).check();
+  await submit.click();
+  await page.getByLabel('表示する版').waitFor();
+  await page.frameLocator('.deck-frame').locator('.slide.active[data-background="html"]').waitFor();
+  assert.deepEqual(requested, ['grid', 'ai']);
+});
+
+test('native touch presentation can go back without leaving the stage', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.goto(base);
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  await page.locator('.thumb').nth(1).tap();
+  await page.getByRole('button', { name: 'この1枚を修正' }).tap();
+  const draft = page.getByRole('textbox', { name: '修正の依頼' });
+  await draft.fill('発表が終わったら相談件数を確認する');
+  const present = page.getByRole('button', { name: '全画面で発表' });
+  const stage = page.getByRole('dialog', { name: 'スライド発表' });
+  await present.tap();
+  await page.waitForFunction(() => Boolean(document.fullscreenElement));
+  await stage.getByRole('button', { name: '次の節目' }).tap({ timeout: 3000 });
+  await stage.getByText('3 / 5', { exact: true }).waitFor();
+  await stage.getByRole('button', { name: '前の節目' }).tap();
+  await stage.getByText('2 / 5', { exact: true }).waitFor();
+  assert.equal(await stage.evaluate(el => el === document.fullscreenElement), true);
+  await page.evaluate(() => document.exitFullscreen());
+  await stage.waitFor({ state: 'hidden' });
+  assert.equal(await draft.inputValue(), '発表が終わったら相談件数を確認する');
+
+  await present.tap();
+  await stage.getByRole('button', { name: '編集に戻る' }).tap();
+  await stage.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.fullscreenElement === null), true);
+  assert.equal(await page.locator('.page-controls span').innerText(), '2 / 5');
 });
