@@ -233,7 +233,7 @@ function App() {
     if (exportMenu.current) exportMenu.current.open = false;
     void perform(async () => {
       if (format === 'json') {
-        download(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), `${project.title}-v${version}.json`);
+        download(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), `${project.title}-v${project.versions.length}.json`);
         return;
       }
       setExporting(format.toUpperCase());
