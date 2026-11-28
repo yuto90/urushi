@@ -615,6 +615,23 @@ test('retry reads the completed revision before starting another generation', as
   assert.equal(generations, 3, 'a missing completed job needs one replacement');
   assert.deepEqual(reads.slice(-3, -1), [missing, missing]);
   assert.notEqual(reads.at(-1), missing);
+
+  const active = page.frameLocator('.deck-frame').locator('.slide.active');
+  const heading = active.getByRole('heading', { name: '管理者からの依頼は44件' });
+  await heading.getByRole('button').click();
+  await field.fill('「請求書の再発行に注目」に変更');
+  status = 503;
+  await fail();
+  // The instruction, version and slide are still identical when switching fields.
+  await active.getByRole('button', { name: '最も多い相談', exact: true }).click();
+  await page.locator('.composer .scope').getByText(/最も多い相談/).waitFor();
+  status = 0;
+  const response = page.waitForResponse('**/api/jobs/*/yaml');
+  await send.click();
+  const result = parse(await (await response).text());
+  assert.equal(result.slides[2].headline, '管理者からの依頼は44件');
+  assert.equal(result.slides[2].title, '請求書の再発行に注目');
+  assert.equal(generations, 5, 'the cached result belongs only to the first field');
 });
 
 test('native touch presentation can go back without leaving the stage', async (t) => {
