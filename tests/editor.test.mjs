@@ -322,3 +322,60 @@ test('saved versions recover missing render jobs for previews and downloads', as
   await page.getByRole('alert').getByText('書き出しを利用できません').waitFor();
   assert.equal(renders.length, 2, 'other HTTP failures must not regenerate the preview');
 });
+
+test('a second tab can review a newer version without losing its scoped request or running the model', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const first = await context.newPage();
+  await first.goto(base);
+  await first.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  const heading = page => page.frameLocator('.deck-frame').locator('.slide.active h1');
+  await heading(first).waitFor();
+  const second = await context.newPage();
+  await second.goto(base);
+  await second.locator('.recent button').first().click();
+  await second.locator('.thumb').nth(2).click();
+  await second.getByRole('button', { name: 'この1枚を修正' }).click();
+  const field = second.getByRole('textbox', { name: '修正の依頼' });
+  const instruction = '見出しを「請求書の再発行を改善する」に変更';
+  await field.fill(instruction);
+
+  await first.getByRole('button', { name: 'この1枚を修正' }).click();
+  await first.getByRole('textbox', { name: '修正の依頼' }).fill('見出しを「次回の方針を確認」に変更');
+  await first.getByRole('button', { name: '送信' }).click();
+  await heading(first).getByText('次回の方針を確認').waitFor();
+
+  let runs = 0;
+  second.on('request', req => { if (new URL(req.url()).pathname === '/api/generate') runs++; });
+  await second.getByRole('button', { name: '送信' }).click();
+  await second.getByRole('alert').waitFor();
+  assert.equal(runs, 0, 'a known stale version must be surfaced before generation');
+  const history = second.getByLabel('表示する版');
+  assert.equal(await history.inputValue(), '1');
+  await history.selectOption('2');
+  await second.waitForFunction(() => document.querySelector('.versions select').value === '2');
+  await history.selectOption('1');
+  await second.waitForFunction(() => document.querySelector('.versions select').value === '1');
+  assert.equal(await field.inputValue(), instruction);
+  assert.match(await second.locator('.scope').innerText(), /3枚目/);
+  await second.getByRole('button', { name: '送信' }).click();
+  await heading(second).getByText('請求書の再発行を改善する').waitFor();
+  assert.equal(await history.inputValue(), '3');
+  assert.equal(runs, 1);
+  await history.selectOption('2');
+  await second.locator('.thumb').first().click();
+  await heading(second).getByText('次回の方針を確認').waitFor();
+
+  // Restore writes without generating. Its transaction must also retain the intervening version.
+  const firstHistory = first.getByLabel('表示する版');
+  await firstHistory.selectOption('1');
+  const restore = first.getByRole('button', { name: 'この版を復元' });
+  await restore.click();
+  await first.getByRole('alert').waitFor();
+  assert.equal(await firstHistory.locator('option').count(), 3);
+  assert.equal(await firstHistory.inputValue(), '1');
+  await restore.click();
+  await first.waitForFunction(() => document.querySelector('.versions select').value === '4');
+});

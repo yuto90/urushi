@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDownToLine, ArrowRight, BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, Download, FileText, FolderClock, History, Layers2, LoaderCircle, MessageSquare, Plus, RotateCcw, Upload } from 'lucide-react';
 import { ApiError, download, downloadArtifact, generate, request, type Preview, type Provider } from './api';
-import { storage, type Message, type Project, type Target } from './storage';
+import { ProjectUpdated, storage, type Message, type Project, type Target } from './storage';
 import { Button } from './components/ui/button';
 import { Composer } from './components/Composer';
 import { PreviewPane, type Playback } from './components/Preview';
@@ -83,7 +83,10 @@ function App() {
   async function perform(work: () => Promise<void>) {
     if (locked.current) return;
     locked.current = true; setBusy(true); setError('');
-    try { await work(); } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    try { await work(); } catch (err) {
+      if (err instanceof ProjectUpdated) remember(err.latest);
+      setError(err instanceof Error ? err.message : String(err));
+    }
     finally { locked.current = false; setBusy(false); }
   }
   function show(media: Preview, at: number) {
@@ -133,9 +136,11 @@ function App() {
     if (!instruction) return;
     if (hosted && !expires) { login(text); return; }
     void perform(async () => {
+      if (!hosted && project) await storage.checkVersion(project);
       const next = (project?.versions.length ?? 0) + 1;
       const user: Message = { role: 'user', text: instruction, version: next, scope: targetLabel(target, deck) };
-      setPending(user); setSteps([]); setChars(0); setEditing(true); setText('');
+      setPending(user); setSteps([]); setChars(0); setEditing(true);
+      setText((draft) => draft === text ? '' : draft);
       try {
         const result = await generate({ overview: instruction, provider, yaml: activeVersion?.yaml,
           target: activeVersion ? target : undefined }, (event) => {
