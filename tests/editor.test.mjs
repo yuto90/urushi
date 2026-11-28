@@ -285,6 +285,15 @@ test('reopening recent projects keeps the new outline and resumes each scoped re
   await outline.fill('会議資料を作る前に月報と年間売上を確認する');
   await page.getByRole('radio', { name: '波紋' }).check();
 
+  const upload = page.getByLabel('バックアップを読み込む');
+  await upload.setInputFiles({ name: 'truncated.json', mimeType: 'application/json', buffer: Buffer.from('{"format":') });
+  const alert = page.getByRole('alert');
+  await alert.waitFor();
+  assert.match(await alert.innerText(), /JSON を読み取れ.*バックアップ JSON/);
+  await upload.setInputFiles(resolve('schema/deck.schema.json'));
+  await alert.filter({ hasText: /「書き出し」.*「バックアップ JSON」/ }).waitFor();
+  assert.equal(await outline.inputValue(), '会議資料を作る前に月報と年間売上を確認する');
+
   await recent.getByRole('button', { name: /11月の問い合わせ/ }).click();
   assert.equal(await draft.inputValue(), '請求書の問い合わせ件数を強調');
   await page.getByRole('button', { name: '対象：3枚目を解除' }).waitFor();

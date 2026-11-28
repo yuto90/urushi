@@ -17,7 +17,17 @@ export type { Target };
 export type Message = Project['messages'][number];
 
 export function readBackup(text: string): Project {
-  const data = projectSchema.parse(JSON.parse(text));
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error('JSON を読み取れませんでした。「バックアップ JSON」を書き出し直すか、別のバックアップを選んでください。');
+  }
+  const project = projectSchema.safeParse(value);
+  if (!project.success) {
+    throw new Error('Urushi の「書き出し」メニューで保存した「バックアップ JSON」を選んでください。');
+  }
+  const data = project.data;
   const decks = data.versions.map((version, i) => {
     const parsed = parseDeckYaml(version.yaml);
     if (!parsed.ok) throw new Error(`v${i + 1} の YAML を読み込めません`);
