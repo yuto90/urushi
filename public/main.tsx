@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDownToLine, ArrowRight, BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, Download, FileText, FolderClock, History, Layers2, LoaderCircle, MessageSquare, Plus, RotateCcw, Upload } from 'lucide-react';
 import { asset, download, generate, request, type Preview, type Provider } from './api';
@@ -60,6 +60,7 @@ function App() {
   const partials = useRef<string[]>([]);
   const locked = useRef(false);
   const cache = useRef(new Map<string, Preview>());
+  const drafts = useRef(new Map<string, { text: string; target: Target }>());
   const upload = useRef<HTMLInputElement>(null);
   const exportMenu = useRef<HTMLDetailsElement>(null);
   const endChat = useRef<HTMLDivElement>(null);
@@ -92,6 +93,19 @@ function App() {
     };
   }, [expires]);
   useEffect(() => { endChat.current?.scrollIntoView({ block: 'nearest' }); }, [pending, steps, project]);
+  useEffect(() => {
+    if (!project) return;
+    const key = project.id + ':' + version;
+    if (text) drafts.current.set(key, { text, target });
+    else drafts.current.delete(key);
+  }, [project, version, text, target]);
+
+  // A written instruction belongs to its version and element while the user inspects other slides.
+  const hasDraft = text.length > 0;
+  const showingBefore = playback?.before === true;
+  useLayoutEffect(() => {
+    if (!hasDraft && target.kind === 'element' && (target.index !== index || showingBefore)) setTarget(entire);
+  }, [hasDraft, target, index, showingBefore]);
 
   async function perform(work: () => Promise<void>) {
     if (locked.current) return;
@@ -99,10 +113,6 @@ function App() {
     try { await work(); } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
     finally { locked.current = false; setBusy(false); }
   }
-  const changePage = useCallback((page: number) => {
-    setIndex(page);
-    setTarget((scope) => scope.kind === 'element' && scope.index !== page ? entire : scope);
-  }, []);
   function show(media: Preview, at: number) {
     const page = Math.max(0, Math.min(at, media.slides.length - 1));
     setDeck(media); setIndex(page); setPlayback({ source: media, index: page, mode: 'seek' });
@@ -121,9 +131,17 @@ function App() {
   }
   async function open(doc: Project, number: number, at = 0) {
     const media = await mediaFor(doc, number);
-    setProject(doc); setVersion(number); setEditing(true); setText(''); setTarget(entire); show(media, at);
+    const draft = drafts.current.get(doc.id + ':' + number);
+    setProject(doc); setVersion(number); setEditing(true);
+    setText(draft?.text ?? ''); setTarget(draft?.target ?? entire); show(media, at);
+  }
+  function openChatVersion(number: number) {
+    if (!project) return;
+    const { target } = project.versions[number - 1];
+    void perform(() => open(project, number, target.kind === 'deck' ? 0 : target.index));
   }
   function home() {
+    drafts.current.clear();
     cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
     setPlayback(undefined); setText(''); setTarget(entire); setError(''); setPending(undefined);
     if (!hosted) storage.list().then(setRecent).catch((err) => setError(String(err)));
@@ -132,9 +150,9 @@ function App() {
     const instruction = text.trim();
     if (!instruction) return;
     if (hosted && !expires) { login(text); return; }
-    if (target.kind === 'element' && (target.index !== index || playback?.source !== deck || playback?.before ||
-        !deck?.slides[index]?.elements?.some((el) => el.path === target.path && el.value === target.value))) {
-      setTarget(entire); setError('プレビューから修正する要素を選び直してください'); return;
+    if (target.kind === 'element' && (playback?.source !== deck || playback?.before ||
+        !deck?.slides[target.index]?.elements?.some((el) => el.path === target.path && el.value === target.value))) {
+      setError('編集中の版のプレビューで修正対象を確認してください'); return;
     }
     void perform(async () => {
       const next = (project?.versions.length ?? 0) + 1;
@@ -183,7 +201,7 @@ function App() {
         messages: [...project.messages, { role: 'assistant', version: next, text: `v${version} を復元しました。` }] };
       if (!hosted) await storage.save(doc, latest);
       cache.current.set(doc.id + ':' + next, deck);
-      remember(doc); setVersion(next); setTarget(entire); show(deck, index);
+      remember(doc); setVersion(next); setText(''); setTarget(entire); show(deck, index);
     });
   }
   function loadBackup(file?: File) {
@@ -222,7 +240,6 @@ function App() {
   function compare(before: boolean) {
     if (!comparison || !project || !deck) return;
     void perform(async () => {
-      setTarget((scope) => scope.kind === 'element' ? entire : scope);
       const source = before ? await mediaFor(project, comparison.parent) : deck;
       setPlayback({ source, index: comparison.index, mode: 'replay', before });
     });
@@ -264,7 +281,7 @@ function App() {
         <div className="messages" role="log">{[...(project?.messages ?? []), ...(pending ? [pending] : [])].map((msg, i) =>
           <div className={'message ' + msg.role} key={i}>{msg.role === 'assistant' && <span className="assistant-icon"><Layers2 size={15}/></span>}
             <div>{msg.scope && <small>{msg.scope}</small>}<p>{msg.text}</p>{msg.role === 'assistant' &&
-            <button disabled={busy} className="version-link" onClick={() => void perform(() => open(project!, msg.version))}>v{msg.version} を表示<ChevronRight size={12}/></button>}</div></div>)}
+            <button disabled={busy} className="version-link" onClick={() => openChatVersion(msg.version)}>v{msg.version} を表示<ChevronRight size={12}/></button>}</div></div>)}
           {pending && <div className="progress" role="status">{steps.map((step, i) => <div key={i}>
             {i === steps.length - 1 ? <LoaderCircle size={15} className="spin"/> : <Check size={15}/>}
             <span>{step}</span></div>)}<small>{chars.toLocaleString()}文字受信</small></div>}
@@ -272,8 +289,8 @@ function App() {
         </div>
         <div className="chat-input"><span className="scope-label">{target.kind === 'deck' ? '修正対象　資料全体' : '修正対象を指定中'}</span>{composer}</div>
       </section>
-      <PreviewPane deck={deck} partials={partials.current} playback={playback} index={index} onSlide={changePage} edit={edit} target={target} onPick={setTarget} busy={busy} comparison={comparison} compare={compare}
-        select={(at, mode = 'seek') => { if (deck) { changePage(at); setPlayback({ source: deck, index: at, mode }); } }}/>
+      <PreviewPane deck={deck} partials={partials.current} playback={playback} index={index} onSlide={setIndex} edit={edit} target={target} onPick={setTarget} busy={busy} comparison={comparison} compare={compare}
+        select={(at, mode = 'seek') => { if (deck) { setIndex(at); setPlayback({ source: deck, index: at, mode }); } }}/>
     </main>}
   </div>;
 }

@@ -147,11 +147,32 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   await headline('法人向けの伸び');
   await page.getByRole('button', { name: 'この1枚を修正' }).click(); await page.locator('.scope').click();
   await submit('資料全体のタイトルを「年度レビュー」に変更', 4);
+  await page.getByRole('button', { name: 'v2 を表示', exact: true }).click(); await version(2);
+  await headline('成長は下半期に集中');
+  const draft = page.getByRole('textbox', { name: '修正の依頼' });
+  await page.getByRole('button', { name: 'この区間を修正' }).click();
+  await draft.fill('見出しの前にグラフを強調');
+  await page.getByRole('button', { name: 'v3 を表示', exact: true }).click(); await version(3);
+  await headline('法人向けの伸び');
+  assert.equal(await draft.inputValue(), '');
+  await page.getByRole('button', { name: 'この1枚を修正' }).click();
+  await draft.fill('契約の内訳を確認');
+  await page.getByLabel('表示する版').selectOption('2'); await version(2);
+  assert.equal(await draft.inputValue(), '見出しの前にグラフを強調');
+  assert.match(await page.locator('.scope').innerText(), /年間売上 → 下半期の切り替え/);
+  await page.getByRole('button', { name: 'v3 を表示', exact: true }).click(); await version(3);
+  assert.equal(await draft.inputValue(), '契約の内訳を確認');
+  assert.match(await page.locator('.scope').innerText(), /対象：3枚目/);
   await page.getByLabel('表示する版').selectOption('1'); await version(1);
   await thumb(3).click();
   await headline('10月の成長を支えた契約');
   await shot('history');
+  await draft.fill('元の版で検討中の依頼');
   await page.getByRole('button', { name: 'この版を復元' }).click(); await version(5);
+  assert.equal(await draft.inputValue(), '');
+  await page.getByLabel('表示する版').selectOption('1'); await version(1);
+  assert.equal(await draft.inputValue(), '元の版で検討中の依頼');
+  await page.getByLabel('表示する版').selectOption('5'); await version(5);
 
   async function download(label, file) {
     await page.getByLabel('書き出し', { exact: true }).click();
@@ -321,4 +342,86 @@ test('pick one repeated heading, revise it and revisit both versions', { timeout
   await page.getByLabel('新規作成').click();
   await upload(backup);
   await changed.waitFor();
+});
+
+test('presentation navigation keeps the selected thumbnail visible in a narrow filmstrip', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  const strip = page.getByRole('navigation', { name: 'スライド一覧' });
+  const active = page.frameLocator('.deck-frame').locator('.slide.active');
+  const visible = () => strip.evaluate(nav => {
+    const selected = nav.querySelector('[aria-current="page"]').getBoundingClientRect();
+    const bounds = nav.getBoundingClientRect();
+    return selected.left >= bounds.left - 1 && selected.right <= bounds.right + 1;
+  });
+  await active.waitFor();
+  await page.getByRole('button', { name: '全画面で発表' }).click();
+  await page.waitForFunction(() => Boolean(document.fullscreenElement));
+  await page.keyboard.press('End');
+  await active.getByRole('heading', { name: '次回の会議で確認すること' }).waitFor();
+  await page.evaluate(() => document.exitFullscreen());
+  assert.equal(await visible(), true, 'the last thumbnail should be visible after leaving the presentation');
+  await page.getByRole('button', { name: '全画面で発表' }).click();
+  await page.waitForFunction(() => Boolean(document.fullscreenElement));
+  await page.keyboard.press('Home');
+  await active.getByRole('heading', { name: '12月に取り組みたいこと' }).waitFor();
+  await page.evaluate(() => document.exitFullscreen());
+  assert.equal(await visible(), true, 'the first thumbnail should be visible when navigating back');
+});
+
+test('a chat version link opens the revised page and keeps an element draft on its own slide', { timeout: 90000 }, async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const file = 'docs/qa/bar-chart-labels/support-review.json';
+  const report = JSON.parse(await readFile(file, 'utf8'));
+  const expected = parse(report.versions[0].yaml);
+  await page.goto(base);
+  await page.getByLabel('バックアップを読み込む').setInputFiles(file);
+
+  const active = page.frameLocator('.deck-frame').locator('.slide.active');
+  const field = page.getByRole('textbox', { name: '修正の依頼' });
+  const scope = page.locator('.composer .scope');
+  async function submit() {
+    const yaml = page.waitForResponse((r) => r.ok() && r.url().endsWith('/yaml'));
+    await page.getByRole('button', { name: '送信' }).click();
+    return parse(await (await yaml).text());
+  }
+
+  await page.locator('.thumb').nth(2).click();
+  await active.getByRole('button', { name: expected.slides[2].headline, exact: true }).click();
+  await scope.filter({ hasText: '3枚目・見出し' }).waitFor();
+  await page.getByLabel('生成モデル').selectOption('mock');
+  expected.slides[2].headline = '問い合わせの3割は請求書の発行';
+  await field.fill(`「${expected.slides[2].headline}」に短く`);
+  assert.deepEqual(await submit(), expected);
+  await active.getByRole('button', { name: expected.slides[2].headline, exact: true }).waitFor();
+
+  await page.locator('.thumb').nth(3).click();
+  await active.getByRole('button', { name: expected.slides[3].annotation, exact: true }).click();
+  await scope.filter({ hasText: '4枚目・注釈' }).waitFor();
+  const instruction = '「管理者から44件」に短く';
+  await field.fill(instruction);
+  await page.getByLabel('表示する版').selectOption('1');
+  await scope.waitFor({ state: 'detached' });
+  assert.equal(await field.inputValue(), '');
+  await page.getByRole('button', { name: 'v2 を表示', exact: true }).click();
+  await active.getByRole('button', { name: expected.slides[2].headline, exact: true }).waitFor();
+  assert.equal(await field.inputValue(), instruction);
+  await scope.filter({ hasText: '4枚目・注釈' }).waitFor();
+  assert.equal(await active.locator('[aria-pressed="true"]').count(), 0);
+  expected.slides[3].annotation = '管理者から44件';
+  assert.deepEqual(await submit(), expected);
+  await active.getByRole('button', { name: expected.slides[3].annotation, exact: true }).click();
+  await scope.filter({ hasText: '4枚目・注釈' }).waitFor();
+  await field.fill('次の修正案');
+  await page.locator('.thumb').nth(2).click();
+  await active.getByRole('button', { name: expected.slides[2].headline, exact: true }).waitFor();
+  await field.fill('');
+  await scope.waitFor({ state: 'detached' });
 });

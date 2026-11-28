@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "support-audit",
+  "title": "11月の問い合わせ対応と12月の改善提案",
+  "updatedAt": "2026-11-01T00:00:00.000Z",
+  "messages": [],
+  "versions": [
+    {
+      "parent": 0,
+      "target": {
+        "kind": "deck"
+      },
+      "yaml": "version: 1\nmeta:\n  title: 11月の問い合わせ対応と12月の改善提案\n  subtitle: カスタマーサポート月次レビュー（架空のデータ）\ncharts:\n  - id: support-topics\n    unit: 件\n    bars:\n      - { label: アカウントの登録, value: 18 }\n      - { label: ログイン・認証, value: 31 }\n      - { label: 請求書の発行, value: 64 }\n      - { label: 支払い方法の変更, value: 21 }\n      - { label: 契約プランの変更, value: 27 }\n      - { label: 利用状況の確認, value: 12 }\n      - { label: 外部サービス連携, value: 16 }\n      - { label: 解約・更新手続き, value: 11 }\n    breakdown:\n      bar: 請求書の発行\n      items:\n        - { label: 管理者からの依頼, value: 44 }\n        - { label: 利用者からの依頼, value: 20 }\nslides:\n  - type: conclusion\n    title: 12月に取り組みたいこと\n    conclusion: 請求書を利用者が自分で再発行できるようにする\n    evidence: [11月の問い合わせは200件, 64件が請求書の発行に関する依頼]\n    callToAction: ヘルプの更新を1か月試行する\n    notes: 数値は比較用の架空データです。\n  - type: chart\n    title: 問い合わせ全体\n    chartId: support-topics\n    headline: 11月に受けた200件の内訳\n  - type: chart\n    title: 最も多い相談\n    chartId: support-topics\n    headline: 請求書の発行が全体の32％を占める\n    highlight: [請求書の発行]\n  - type: chart\n    title: 次の改善対象\n    chartId: support-topics\n    headline: 管理者向けの再発行手順を先に改善する\n    highlight: [請求書の発行]\n    showBreakdown: true\n    annotation: 管理者からの依頼は64件中44件\n  - type: list\n    title: 次回の会議で確認すること\n    items:\n      - { title: 公開までに, description: 担当者が再発行の手順を3ステップに整理する }\n      - { title: 公開の翌週, description: ヘルプ閲覧後の問い合わせ件数を集計する }\n      - { title: 12月末, description: 管理者からの依頼が減ったかを判断する }\n    takeaway: 次回の判断には同じ分類と集計期間を使う\n"
+    }
+  ]
+}

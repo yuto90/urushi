@@ -74,6 +74,23 @@ export function PreviewPane({ deck, partials, playback, index, select, onSlide, 
     document.addEventListener('fullscreenchange', changed);
     return () => document.removeEventListener('fullscreenchange', changed);
   }, []);
+  const currentThumb = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const thumb = currentThumb.current;
+    const strip = thumb?.parentElement;
+    if (!thumb || !strip) return;
+    const reveal = () => {
+      const item = thumb.getBoundingClientRect();
+      const viewport = strip.getBoundingClientRect();
+      if (item.left < viewport.left || item.right > viewport.right) {
+        strip.scrollLeft += item.left - viewport.left + (item.width - viewport.width) / 2;
+      }
+    };
+    reveal();
+    const resize = new ResizeObserver(reveal);
+    resize.observe(strip);
+    return () => resize.disconnect();
+  }, [deck, index]);
   const partial = !!playback?.source.snapshot;
   const src = !partial && playback && asset(playback.source, 'preview');
   const sendPartial = () => {
@@ -109,7 +126,7 @@ export function PreviewPane({ deck, partials, playback, index, select, onSlide, 
         <Button size="small" variant={playback?.before ? 'default' : 'outline'} disabled={busy} onClick={() => compare(true)}><Play size={13}/>変更前 v{comparison.parent}</Button>
         <Button size="small" variant={!playback?.before ? 'default' : 'outline'} disabled={busy} onClick={() => compare(false)}><Play size={13}/>変更後 v{comparison.version}</Button></div>}</div>
       <nav className="filmstrip" aria-label="スライド一覧">{deck.slides.map((item, i) =>
-        <button key={i} className="thumb" aria-current={i === index ? 'page' : undefined} onClick={() => select(i)}>
+        <button key={i} className="thumb" ref={i === index ? currentThumb : undefined} aria-current={i === index ? 'page' : undefined} onClick={() => select(i)}>
           <span className="thumb-image"><iframe title={`${i + 1}枚目の縮小表示`} sandbox="" tabIndex={-1} loading="lazy" src={asset(deck, 'thumb', i)}/></span>
           <span className="thumb-name"><b>{String(i + 1).padStart(2, '0')}</b>{item.name}</span>
         </button>)}</nav>

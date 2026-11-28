@@ -5,16 +5,19 @@ type Milestone = Extract<Slide, { type: 'chart' }>;
 function BarPlot({ chart, slide }: { chart: Exclude<Chart, { kind: 'flow' }>; slide: Milestone }) {
   const left = 65;
   const width = 1120;
+  const viewBoxHeight = 675;
   const baseline = 506;
   const peak = Math.max(1, ...chart.bars.map((bar) => bar.value));
   const step = width / chart.bars.length;
+  const labelWidth = step - 8;
+  const labelTop = baseline + 12;
   const x = (i: number) => left + step * (i + 0.5);
   const y = (value: number) => baseline - 340 * value / peak;
   const detail = chart.breakdown;
   const anchor = chart.bars.findIndex((bar) => bar.label === detail?.bar);
   const anchorX = x(anchor);
   const anchorY = y(chart.bars[anchor]?.value ?? 0);
-  return <svg viewBox="0 0 1760 675" role="img" aria-label={`棒グラフ（${chart.unit}）`}>
+  return <svg viewBox={`0 0 1760 ${viewBoxHeight}`} role="img" aria-label={`棒グラフ（${chart.unit}）`}>
           <text x={left} y="72" class="chart-unit">{chart.unit}</text>
           {[0, 1, 2, 3, 4].map((tick) =>
             <line x1={left} x2={left + width} y1={baseline - tick * 85} y2={baseline - tick * 85} class="chart-grid"/>)}
@@ -22,7 +25,9 @@ function BarPlot({ chart, slide }: { chart: Exclude<Chart, { kind: 'flow' }>; sl
               opacity={!slide.highlight?.length || slide.highlight.includes(bar.label) ? 1 : 0.28}>
             <rect x={x(i) - step * 0.28} y={y(bar.value)} width={step * 0.56} height={baseline - y(bar.value)} rx="5"/>
             <text x={x(i)} y={y(bar.value) - 16} text-anchor="middle">{bar.value}</text>
-            <text x={x(i)} y={baseline + 48} text-anchor="middle" class="chart-label">{bar.label}</text>
+            <foreignObject x={x(i) - labelWidth / 2} y={labelTop} width={labelWidth} height={viewBoxHeight - labelTop}>
+              <div class="chart-label">{bar.label}</div>
+            </foreignObject>
           </g>)}
           {detail && <g class="chart-detail" opacity={slide.showBreakdown ? 1 : 0}>
             <path class="chart-leader" d={`M${anchorX},${anchorY - 54} V106 H1300`} pathLength="1" />
@@ -71,7 +76,8 @@ export const chartCss = `
 .shared-chart svg {width:100%;display:block;overflow:visible}
 .chart-grid {stroke:var(--urushi-color-line);stroke-width:2}
 .shared-chart svg text {fill:var(--urushi-color-text);font:500 31px var(--urushi-font-sans)}
-.shared-chart svg .chart-unit,.shared-chart svg .chart-label {fill:var(--urushi-color-muted);font-size:25px}
+.shared-chart svg .chart-unit {fill:var(--urushi-color-muted);font-size:25px}
+.shared-chart .chart-label {color:var(--urushi-color-muted);font:500 25px/26px var(--urushi-font-sans);text-align:center;text-wrap:balance;overflow-wrap:anywhere}
 .chart-bar rect {fill:var(--urushi-color-accent)}
 .chart-leader {fill:none;stroke:var(--urushi-color-cool);stroke-width:3;stroke-dasharray:1}
 .chart-breakdown rect {fill:var(--urushi-color-panel);stroke:var(--urushi-color-line);stroke-width:2}
