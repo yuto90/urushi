@@ -149,14 +149,21 @@ export const deckRuntimeJs = `
   function next() { if (current + 1 < slides.length) go(current + 1); }
   function prev() { go(current - 1); }
 
+  function isControlEvent(event) {
+    var target = event.target;
+    return event.defaultPrevented || (target instanceof Element && (target.isContentEditable ||
+      target.closest('a[href], button, input, select, textarea, label, summary, audio[controls], video[controls]')));
+  }
+
   document.addEventListener('keydown', function (event) {
+    if (isControlEvent(event)) return;
     if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'PageDown') { event.preventDefault(); next(); }
     if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); prev(); }
     if (event.key === 'Home') { event.preventDefault(); go(0); }
     if (event.key === 'End') { event.preventDefault(); go(slides.length - 1); }
   });
   document.addEventListener('click', function (event) {
-    if (params.has('print')) return;
+    if (params.has('print') || isControlEvent(event)) return;
     var x = event.clientX || 0;
     if (x > window.innerWidth * 0.72) next();
   });
