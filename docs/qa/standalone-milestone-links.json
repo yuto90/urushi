@@ -1,0 +1,95 @@
+{
+  "operation": "Open an offline HTML at milestone 2, use the address bar to open another milestone of the same file, go Back and Forward, then reload. Click saved Chrome bookmarks 2, 4, 2 separately.",
+  "physicalBrowser": "Chromium 156 in disposable Linux/X11",
+  "pairs": [
+    {
+      "file": "11月の問い合わせ対応と12月の改善提案-v2.html",
+      "window": [
+        1440,
+        900
+      ],
+      "requested": 4,
+      "sameDocumentUntilReload": true,
+      "before": [
+        2,
+        2,
+        2,
+        2,
+        4
+      ],
+      "after": [
+        2,
+        4,
+        2,
+        4,
+        4
+      ],
+      "headingAfter": "管理者向けの再発行手順を先に改善する"
+    },
+    {
+      "file": "年間売上レポート-v1.html",
+      "window": [
+        398,
+        844
+      ],
+      "requested": 3,
+      "sameDocumentUntilReload": true,
+      "before": [
+        2,
+        2,
+        2,
+        2,
+        3
+      ],
+      "after": [
+        2,
+        3,
+        2,
+        3,
+        3
+      ],
+      "headingAfter": "10月の成長を支えた契約"
+    }
+  ],
+  "bookmarks": {
+    "before": [
+      "2 / 5",
+      "2 / 5",
+      "2 / 5"
+    ],
+    "after": [
+      "2 / 5",
+      "4 / 5",
+      "2 / 5"
+    ]
+  },
+  "networkRequests": 0,
+  "beforeSameTabAndNewTabAgreedForSameLink": {
+    "matched": 0,
+    "cases": 12,
+    "engines": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "allKeptDocument": true
+  },
+  "afterSameTabAndNewTabAgreedForSameLink": {
+    "matched": 12,
+    "cases": 12,
+    "engines": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "allKeptDocument": true
+  },
+  "afterAdditionalFragments": [
+    "empty",
+    "first",
+    "beyond deck end",
+    "unrelated named anchor",
+    "fractional number"
+  ],
+  "unchangedExportPages": 52
+}
