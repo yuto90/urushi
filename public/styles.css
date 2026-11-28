@@ -81,6 +81,11 @@ button {font-size:14px}
 .empty-canvas {height:100%;display:grid;align-content:center;justify-items:center;gap:14px;color:#76879b;font-size:14px}
 .page-controls {position:relative;width:100%;gap:8px;height:38px;justify-content:center;font-size:12px;font-variant-numeric:tabular-nums;color:#506176}
 .pick-hint {position:absolute;left:0;display:flex;align-items:center;gap:5px;color:#536880}
+body:has(.canvas-area.presenting) {overflow:hidden}
+.studio:has(.canvas-area.presenting) :is(.app-header,.chat-pane,.preview-toolbar,.filmstrip-area) {visibility:hidden}
+.canvas-area.presenting {position:fixed;inset:0;z-index:5;padding:0;container-type:normal;background:#161a20;outline:none}
+.presenting .canvas {width:100%;max-width:none;min-height:0;flex:1;aspect-ratio:auto;border-radius:0;box-shadow:none;background:#161a20}
+.presenting .page-controls {width:100%;height:auto;min-height:44px;padding:4px 8px max(4px,env(safe-area-inset-bottom));background:white}
 .filmstrip-area {padding:12px 24px 18px;border-top:1px solid #d9dfe7;background:#f7f9fc}
 .filmstrip {display:flex;align-items:flex-start;overflow-x:auto;gap:13px;padding:3px;scrollbar-width:thin}
 .thumb {width:clamp(106px,11vw,164px);flex:none;text-align:left;min-width:0}
@@ -102,6 +107,13 @@ button {font-size:14px}
 @media(max-width:760px){
   .app-header {height:55px;padding:0 12px;gap:6px}.brand {font-size:26px;gap:6px}.header-start {gap:8px}
   .document-name,.header-divider {display:none}.versions {gap:2px}.header-actions {gap:3px}
+  .studio .app-header {height:auto;min-height:55px;padding-block:7px;flex-wrap:wrap;justify-content:flex-end;gap:4px 6px}
+  .studio .header-start,.studio .header-actions {display:contents}
+  .studio .brand {margin-right:auto}
+  .studio .header-actions > * {flex-shrink:0}
+  .studio .export-menu {position:static}
+  .studio .export-menu summary {white-space:nowrap}
+  .studio .export-menu > div {top:100%;right:12px}
   .workspace {display:flex;flex-direction:column-reverse;height:auto;min-height:calc(100dvh - 55px)}
   .preview-pane {flex:none}.preview-toolbar,.chat-title {height:45px;padding:0 14px}
   .canvas-area {padding:12px 15px 3px;container-type:normal}.canvas {width:100%;max-width:620px}
@@ -110,5 +122,5 @@ button {font-size:14px}
   .chat-input {padding:10px 12px}.composer textarea {min-height:47px}.home-main {min-height:calc(100dvh - 55px);padding:42px 15px 12vh}
   .home-composer textarea {min-height:90px}.examples {gap:6px}.examples button {font-size:14px}.recent {margin-top:24px}
 }
-@media(max-width:440px){.pick-hint {position:static;margin-right:auto}.page-controls {justify-content:flex-end}}
+@media(max-width:440px){.pick-hint {position:static;margin-right:auto}.page-controls:has(.pick-hint) {justify-content:flex-end}}
 @media(prefers-reduced-motion:reduce){.spin {animation:none}}

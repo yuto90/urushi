@@ -29,15 +29,19 @@ export function installElementPicker() {
     for (const node of Array.from(page.querySelectorAll<HTMLElement>('[data-check-path]'))) {
       const path = node.dataset.checkPath!;
       if (node.closest('.custom-frame') || node.closest('.slide') !== page || !allowed.delete(path)) continue;
-      fields.set(node, path);
-      node.dataset.urushiPickable = '';
-      node.tabIndex = 0;
-      node.setAttribute('role', 'button');
-      node.setAttribute('aria-pressed', String(path === event.data.selected));
+      // Keep native headings and list items available to assistive technology.
+      const control = node.firstElementChild instanceof HTMLElement ? node.firstElementChild : node;
+      fields.set(control, path);
+      control.dataset.urushiPickable = '';
+      control.tabIndex = 0;
+      control.setAttribute('role', 'button');
+      control.setAttribute('aria-pressed', String(path === event.data.selected));
     }
   });
 
   function pick(event: MouseEvent | KeyboardEvent) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event instanceof MouseEvent && window.getSelection()?.isCollapsed === false) return;
     if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') return;
     const node = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-urushi-pickable]') : null;
     const path = node && fields.get(node);

@@ -1,0 +1,181 @@
+{
+  "input": "隔離Linux Chromiumの実キー、月報v2と同じローカルフォルダーの通常のHTML",
+  "observations": [
+    {
+      "phase": "before",
+      "windowWidth": 1440,
+      "document": "標準HTML",
+      "key": "Alt+Left",
+      "slideBefore": null,
+      "destination": "一覧",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    },
+    {
+      "phase": "before",
+      "windowWidth": 1440,
+      "document": "標準HTML",
+      "key": "Alt+Right",
+      "slideBefore": null,
+      "destination": "next.html",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    },
+    {
+      "phase": "before",
+      "windowWidth": 1440,
+      "document": "保存済み月報HTML",
+      "key": "Alt+Left",
+      "slideBefore": "3 / 5",
+      "destination": "2",
+      "slideAfter": "2 / 5",
+      "browserHistoryFollowed": false,
+      "keyDefaultPrevented": true
+    },
+    {
+      "phase": "before",
+      "windowWidth": 1440,
+      "document": "保存済み月報HTML",
+      "key": "Alt+Right",
+      "slideBefore": "3 / 5",
+      "destination": "4",
+      "slideAfter": "4 / 5",
+      "browserHistoryFollowed": false,
+      "keyDefaultPrevented": true
+    },
+    {
+      "phase": "before",
+      "windowWidth": 398,
+      "document": "標準HTML",
+      "key": "Alt+Left",
+      "slideBefore": null,
+      "destination": "一覧",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    },
+    {
+      "phase": "before",
+      "windowWidth": 398,
+      "document": "標準HTML",
+      "key": "Alt+Right",
+      "slideBefore": null,
+      "destination": "next.html",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    },
+    {
+      "phase": "before",
+      "windowWidth": 398,
+      "document": "保存済み月報HTML",
+      "key": "Alt+Left",
+      "slideBefore": "3 / 5",
+      "destination": "2",
+      "slideAfter": "2 / 5",
+      "browserHistoryFollowed": false,
+      "keyDefaultPrevented": true
+    },
+    {
+      "phase": "before",
+      "windowWidth": 398,
+      "document": "保存済み月報HTML",
+      "key": "Alt+Right",
+      "slideBefore": "3 / 5",
+      "destination": "4",
+      "slideAfter": "4 / 5",
+      "browserHistoryFollowed": false,
+      "keyDefaultPrevented": true
+    },
+    {
+      "phase": "after",
+      "windowWidth": 1440,
+      "document": "標準HTML",
+      "key": "Alt+Left",
+      "slideBefore": null,
+      "destination": "一覧",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    },
+    {
+      "phase": "after",
+      "windowWidth": 1440,
+      "document": "標準HTML",
+      "key": "Alt+Right",
+      "slideBefore": null,
+      "destination": "next.html",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    },
+    {
+      "phase": "after",
+      "windowWidth": 1440,
+      "document": "保存済み月報HTML",
+      "key": "Alt+Left",
+      "slideBefore": "3 / 5",
+      "destination": "一覧",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    },
+    {
+      "phase": "after",
+      "windowWidth": 1440,
+      "document": "保存済み月報HTML",
+      "key": "Alt+Right",
+      "slideBefore": "3 / 5",
+      "destination": "next.html",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    },
+    {
+      "phase": "after",
+      "windowWidth": 398,
+      "document": "標準HTML",
+      "key": "Alt+Left",
+      "slideBefore": null,
+      "destination": "一覧",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    },
+    {
+      "phase": "after",
+      "windowWidth": 398,
+      "document": "標準HTML",
+      "key": "Alt+Right",
+      "slideBefore": null,
+      "destination": "next.html",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    },
+    {
+      "phase": "after",
+      "windowWidth": 398,
+      "document": "保存済み月報HTML",
+      "key": "Alt+Left",
+      "slideBefore": "3 / 5",
+      "destination": "一覧",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    },
+    {
+      "phase": "after",
+      "windowWidth": 398,
+      "document": "保存済み月報HTML",
+      "key": "Alt+Right",
+      "slideBefore": "3 / 5",
+      "destination": "next.html",
+      "slideAfter": null,
+      "browserHistoryFollowed": true,
+      "keyDefaultPrevented": false
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import type { ExportResult } from './export/exporter.js';
 import { buildDeck, readDeckFile } from './pipeline.js';
 import { renderSlide } from './render/html.js';
 import { slideElements } from './slide-elements.js';
+import { builtInAnimations } from './animations/index.js';
 import type { Deck } from './schema/index.js';
 
 export interface Job {
@@ -65,7 +66,7 @@ export function subscribe(job: Job, response: ServerResponse, after: number) {
   response.on('close', () => { clearInterval(heartbeat); job.subscribers.delete(response); });
 }
 
-export async function runGenerationJob(job: Job, revision?: Revision) {
+export async function runGenerationJob(job: Job, revision?: Revision, animations = builtInAnimations) {
   try {
     let previousCount = 0;
     let previousIteration = 0;
@@ -77,7 +78,7 @@ export async function runGenerationJob(job: Job, revision?: Revision) {
       onPreview: (deck, iteration) => {
         const snapshot = job.snapshots.push(deck);
         const from = iteration === previousIteration ? previousCount : 0;
-        const markup = deck.slides.slice(from).map((slide, offset) => renderSlide(deck, slide, from + offset));
+        const markup = deck.slides.slice(from).map((slide, offset) => renderSlide(deck, slide, from + offset, animations));
         publish(job, { type: 'preview', preview: previewInfo(job.id, deck, snapshot), from, markup });
         previousCount = deck.slides.length;
         previousIteration = iteration;

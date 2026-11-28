@@ -1,0 +1,70 @@
+[
+  {
+    "case": "desktop",
+    "slides": 5,
+    "absolutePathsBefore": 5,
+    "absolutePathsAfter": 0,
+    "changedPictureFiles": 0,
+    "changedNotesParts": 0,
+    "samePdfTextPages": 5,
+    "reader": "LibreOffice Impress (PPTX → ODP)",
+    "recipientDescriptions": [
+      "12月に取り組みたいこと",
+      "11月に受けた200件の内訳",
+      "請求書の再発行は64件",
+      "管理者向けの再発行手順を先に改善する",
+      "次回の会議で確認すること"
+    ],
+    "exampleOriginalDescriptionSuffix": "…/screenshots/slide-03.png",
+    "width": 1440,
+    "height": 900,
+    "edited": 3,
+    "heading": "請求書の再発行は64件",
+    "versions": 3,
+    "oldVersionsExact": true,
+    "offline": true,
+    "returned": true
+  },
+  {
+    "case": "phone",
+    "slides": 5,
+    "absolutePathsBefore": 5,
+    "absolutePathsAfter": 0,
+    "changedPictureFiles": 0,
+    "changedNotesParts": 0,
+    "samePdfTextPages": 5,
+    "reader": "LibreOffice Impress (PPTX → ODP)",
+    "recipientDescriptions": [
+      "12月に取り組みたいこと",
+      "11月に受けた200件の内訳",
+      "請求書の再発行は64件",
+      "管理者向けの再発行手順を先に改善する",
+      "次回の会議で確認すること"
+    ],
+    "exampleOriginalDescriptionSuffix": "…/screenshots/slide-03.png",
+    "width": 390,
+    "height": 844,
+    "edited": 3,
+    "heading": "請求書の再発行は64件",
+    "versions": 3,
+    "oldVersionsExact": true,
+    "offline": true,
+    "returned": true
+  },
+  {
+    "case": "売上サンプルCLI",
+    "slides": 3,
+    "absolutePathsBefore": 3,
+    "absolutePathsAfter": 0,
+    "changedPictureFiles": 0,
+    "changedNotesParts": 0,
+    "samePdfTextPages": 3,
+    "reader": "LibreOffice Impress (PPTX → ODP)",
+    "recipientDescriptions": [
+      "今年の売上はどう伸びたか",
+      "成長は下半期に集中",
+      "10月の成長を支えた契約"
+    ],
+    "exampleOriginalDescriptionSuffix": "…/架空案件-社内見積/screenshots/slide-03.png"
+  }
+]

@@ -41,7 +41,7 @@ function SlideHeader(props: { slide: Slide; index: number; title?: string }) {
         <div class="eyebrow">{typeLabels[props.slide.type]}</div>
         {title ? (
           <h1 class="slide-title" {...textCheck('title', 34)}>
-            {title}
+            <span>{title}</span>
           </h1>
         ) : null}
       </div>
@@ -99,7 +99,7 @@ function ComparisonTemplate(props: { slide: ComparisonSlide; index: number }) {
   const renderSide = (side: ComparisonSlide['left'], key: 'left' | 'right') => (
     <section class={`comparison-panel u-card ${key}`} data-compare-side={key}>
       <h2 class="comparison-label" {...textCheck(`${key}.label`, 20)}>
-        {side.label}
+        <span>{side.label}</span>
       </h2>
       {side.summary ? (
         <p class="comparison-summary" {...textCheck(`${key}.summary`, 48)}>
@@ -110,7 +110,7 @@ function ComparisonTemplate(props: { slide: ComparisonSlide; index: number }) {
       <ul class="comparison-points">
         {side.points.map((point, index) => (
           <li data-part {...textCheck(`${key}.points[${index}]`, 38)}>
-            {point}
+            <span>{point}</span>
           </li>
         ))}
       </ul>
@@ -185,7 +185,7 @@ function ProcessTemplate(props: { slide: ProcessSlide; index: number }) {
             <section class="process-step u-step u-card">
               <div class="step-index">{index + 1}</div>
               <h2 class="step-title" {...textCheck(`steps[${index}].title`, 22)}>
-                {step.title}
+                <span>{step.title}</span>
               </h2>
               {step.description ? (
                 <p class="step-description" {...textCheck(`steps[${index}].description`, 42)}>
@@ -215,7 +215,7 @@ function ListTemplate(props: { slide: ListSlide; index: number }) {
           {slide.items.map((item, index) => (
             <section class="list-item u-card u-part" data-part>
               <h2 class="list-item-title" {...textCheck(`items[${index}].title`, 24)}>
-                {item.title}
+                <span>{item.title}</span>
               </h2>
               {item.description ? (
                 <p class="list-item-description" {...textCheck(`items[${index}].description`, 48)}>
