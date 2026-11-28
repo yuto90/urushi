@@ -38,10 +38,12 @@ export async function exportPptx(screenshots: string[], pptxPath: string, deck?:
   pptx.title = deck?.meta.title ?? 'Urushi deck';
   screenshots.forEach((screenshot, index) => {
     const slide = pptx.addSlide();
+    const source = deck?.slides[index];
+    const headline = source?.type === 'chart' ? source.headline.trim() : undefined;
+    const description = headline || source?.title?.trim() || `スライド ${index + 1}`;
     slide.background = { color: '101319' };
-    slide.addImage({ path: screenshot, x: 0, y: 0, w: 13.333, h: 7.5 });
-    const notes = deck?.slides[index]?.notes;
-    if (notes) slide.addNotes(notes);
+    slide.addImage({ path: screenshot, altText: description, x: 0, y: 0, w: 13.333, h: 7.5 });
+    if (source?.notes) slide.addNotes(source.notes);
   });
   await pptx.writeFile({ fileName: pptxPath });
   return pptxPath;
