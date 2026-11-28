@@ -99,6 +99,11 @@ function App() {
     const media = await mediaFor(doc, number);
     setProject(doc); setVersion(number); setEditing(true); setText(''); setTarget(entire); show(media, at);
   }
+  function openChatVersion(number: number) {
+    if (!project) return;
+    const { target } = project.versions[number - 1];
+    void perform(() => open(project, number, target.kind === 'deck' ? 0 : target.index));
+  }
   function home() {
     cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
     setPlayback(undefined); setText(''); setTarget(entire); setError(''); setPending(undefined);
@@ -235,7 +240,7 @@ function App() {
         <div className="messages" role="log">{[...(project?.messages ?? []), ...(pending ? [pending] : [])].map((msg, i) =>
           <div className={'message ' + msg.role} key={i}>{msg.role === 'assistant' && <span className="assistant-icon"><Layers2 size={15}/></span>}
             <div>{msg.scope && <small>{msg.scope}</small>}<p>{msg.text}</p>{msg.role === 'assistant' &&
-            <button disabled={busy} className="version-link" onClick={() => void perform(() => open(project!, msg.version))}>v{msg.version} を表示<ChevronRight size={12}/></button>}</div></div>)}
+            <button disabled={busy} className="version-link" onClick={() => openChatVersion(msg.version)}>v{msg.version} を表示<ChevronRight size={12}/></button>}</div></div>)}
           {pending && <div className="progress" role="status">{steps.map((step, i) => <div key={i}>
             {i === steps.length - 1 ? <LoaderCircle size={15} className="spin"/> : <Check size={15}/>}
             <span>{step}</span></div>)}<small>{chars.toLocaleString()}文字受信</small></div>}
