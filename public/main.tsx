@@ -215,13 +215,13 @@ function App() {
     if (!project || !deck) return;
     if (exportMenu.current) exportMenu.current.open = false;
     void perform(async () => {
-      const filename = `${project.title}-v${version}.${format}`;
       if (format === 'json') {
-        download(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), filename);
+        download(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), `${project.title}-v${version}.json`);
         return;
       }
       setExporting(format.toUpperCase());
       try {
+        const filename = `${deck.title}-v${version}.${format}`;
         const media = await mediaFor(project, version, source => downloadArtifact(source, format, filename));
         if (media.id !== deck.id) setDeck(media);
       } finally { setExporting(''); }

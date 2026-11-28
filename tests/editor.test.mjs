@@ -180,6 +180,7 @@ test('edit, compare, present, restore, export and resume through the editor', { 
       page.getByRole('button', { name: label, exact: true }).click(),
     ]); await downloaded.saveAs(join(files, file));
     assert.equal(await downloaded.failure(), null);
+    assert.equal(downloaded.suggestedFilename(), `年間売上レポート-v5.${file.split('.').at(-1)}`);
   }
   for (const [label,file] of [['単体 HTML','deck.html'],['PDF','deck.pdf'],['PowerPoint（PPTX）','deck.pptx'],['バックアップ JSON','backup.json']]) {
     await download(label, file);
@@ -318,6 +319,28 @@ test('presentation navigation keeps the selected thumbnail visible in a narrow f
   assert.equal(await visible(), true, 'the first thumbnail should be visible when navigating back');
 });
 
+test('handouts use the title and number of the displayed version', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(base);
+  const backup = JSON.parse(await readFile(resolve('docs/qa/bar-chart-labels/support-review.json'), 'utf8'));
+  const originalTitle = backup.title;
+  backup.title = '12月の問い合わせ改善方針';
+  backup.versions.push({ parent: 1, target: { kind: 'deck' }, yaml: backup.versions[0].yaml.replace(originalTitle, backup.title) });
+  await page.locator('input[type=file]').setInputFiles({ name: 'review.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+  const versions = page.getByLabel('表示する版');
+  for (const [version, title] of [[2, backup.title], [1, originalTitle]]) {
+    await versions.selectOption(String(version));
+    await page.waitForFunction(expected => document.querySelector('.document-name')?.textContent === expected, title);
+    await page.getByLabel('書き出し', { exact: true }).click();
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: '単体 HTML' }).click();
+    assert.equal((await downloading).suggestedFilename(), `${title}-v${version}.html`);
+  }
+});
+
 test('saved versions recover missing render jobs for previews and downloads', async (t) => {
   const base = await localApi(t);
   const browser = await launchChromium();
@@ -345,7 +368,7 @@ test('saved versions recover missing render jobs for previews and downloads', as
   await page.getByRole('button', { name: 'PDF' }).click();
   const file = await downloading;
   assert.ok(file && !(await file.failure()), 'the PDF must download after its job expires');
-  assert.match(file.suggestedFilename(), /\.pdf$/);
+  assert.equal(file.suggestedFilename(), '11月の問い合わせ対応と12月の改善提案-v2.pdf');
   const pdf = await readFile(await file.path());
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
   assert.equal(renders.length, 1);

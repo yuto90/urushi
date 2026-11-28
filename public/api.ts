@@ -66,9 +66,7 @@ export async function downloadArtifact(preview: Preview, format: string, filenam
     url = `/api/jobs/${preview.id}/download-${format}`;
   }
   const response = await checked(await fetch(url));
-  const disposition = response.headers.get('content-disposition') ?? '';
-  const attachment = /(?:^|;)\s*filename="([^"]+)"/i.exec(disposition);
-  download(await response.blob(), attachment?.[1] ?? filename);
+  download(await response.blob(), filename);
 }
 
 export function download(file: Blob, name: string) {
