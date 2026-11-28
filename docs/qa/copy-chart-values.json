@@ -1,0 +1,262 @@
+{
+  "operation": "Edit the saved billing report, download its HTML, copy the middle card and then the right card with a physical mouse and Ctrl+C, paste into a scoped revision with Ctrl+V, present the result, and open the distributed file.",
+  "native": "isolated Linux Chromium 156, OS clipboard, 1440×900 and 398×844",
+  "readers": {
+    "before": [
+      {
+        "form": "desktop",
+        "copy": [
+          {
+            "card": 2,
+            "during": "44",
+            "after": {
+              "selection": "44",
+              "position": "4 / 5"
+            },
+            "system": "44"
+          },
+          {
+            "card": 3,
+            "during": "20",
+            "after": {
+              "selection": "",
+              "position": "5 / 5"
+            },
+            "system": "44"
+          }
+        ],
+        "sent": "見出しを「利用者の44件を確認」に変更",
+        "title": "利用者の44件を確認",
+        "versions": 5,
+        "unchangedSavedVersions": 3,
+        "receivedPdfHeadline": "利用者の44件を確認",
+        "receivedPptxHeadline": "利用者の44件を確認"
+      },
+      {
+        "form": "narrow",
+        "copy": [
+          {
+            "card": 2,
+            "during": "44",
+            "after": {
+              "selection": "44",
+              "position": "4 / 5"
+            },
+            "system": "44"
+          },
+          {
+            "card": 3,
+            "during": "20",
+            "after": {
+              "selection": "",
+              "position": "5 / 5"
+            },
+            "system": "44"
+          }
+        ],
+        "sent": "見出しを「利用者の44件を確認」に変更",
+        "title": "利用者の44件を確認",
+        "versions": 5,
+        "unchangedSavedVersions": 3,
+        "receivedPdfHeadline": "利用者の44件を確認",
+        "receivedPptxHeadline": "利用者の44件を確認"
+      }
+    ],
+    "after": [
+      {
+        "form": "desktop",
+        "copy": [
+          {
+            "card": 2,
+            "during": "44",
+            "after": {
+              "selection": "44",
+              "position": "4 / 5"
+            },
+            "system": "44"
+          },
+          {
+            "card": 3,
+            "during": "20",
+            "after": {
+              "selection": "20",
+              "position": "4 / 5"
+            },
+            "system": "20"
+          }
+        ],
+        "sent": "見出しを「利用者の20件を確認」に変更",
+        "title": "利用者の20件を確認",
+        "versions": 5,
+        "unchangedSavedVersions": 3,
+        "receivedPdfHeadline": "利用者の20件を確認",
+        "receivedPptxHeadline": "利用者の20件を確認"
+      },
+      {
+        "form": "narrow",
+        "copy": [
+          {
+            "card": 2,
+            "during": "44",
+            "after": {
+              "selection": "44",
+              "position": "4 / 5"
+            },
+            "system": "44"
+          },
+          {
+            "card": 3,
+            "during": "20",
+            "after": {
+              "selection": "20",
+              "position": "4 / 5"
+            },
+            "system": "20"
+          }
+        ],
+        "sent": "見出しを「利用者の20件を確認」に変更",
+        "title": "利用者の20件を確認",
+        "versions": 5,
+        "unchangedSavedVersions": 3,
+        "receivedPdfHeadline": "利用者の20件を確認",
+        "receivedPptxHeadline": "利用者の20件を確認"
+      }
+    ]
+  },
+  "embeddedPreview": {
+    "before": [
+      {
+        "width": 1440,
+        "desired": "20",
+        "during": "20",
+        "after": "",
+        "position": "5 / 5",
+        "draft": "利用者の件数を確認する"
+      },
+      {
+        "width": 390,
+        "desired": "20",
+        "during": "20",
+        "after": "",
+        "position": "5 / 5",
+        "draft": "利用者の件数を確認する"
+      }
+    ],
+    "after": [
+      {
+        "width": 1440,
+        "desired": "20",
+        "during": "20",
+        "after": "20",
+        "position": "4 / 5",
+        "draft": "利用者の件数を確認する"
+      },
+      {
+        "width": 390,
+        "desired": "20",
+        "during": "20",
+        "after": "20",
+        "position": "4 / 5",
+        "draft": "利用者の件数を確認する"
+      }
+    ]
+  },
+  "standaloneGestures": {
+    "before": {
+      "total": 18,
+      "successfulCopies": 12,
+      "rightHandCopies": 0,
+      "rightHandCases": 6
+    },
+    "after": {
+      "total": 18,
+      "successfulCopies": 18,
+      "rightHandCopies": 6,
+      "rightHandCases": 6
+    }
+  },
+  "selectionKeys": {
+    "before": [
+      {
+        "engine": "chromium",
+        "before": [
+          "4 / 5",
+          "44"
+        ],
+        "adjusted": [
+          "3 / 5",
+          ""
+        ],
+        "ordinaryBefore": "44",
+        "ordinaryAfter": "44"
+      },
+      {
+        "engine": "webkit",
+        "before": [
+          "4 / 5",
+          "44"
+        ],
+        "adjusted": [
+          "3 / 5",
+          ""
+        ],
+        "ordinaryBefore": "44",
+        "ordinaryAfter": "44"
+      },
+      {
+        "engine": "firefox",
+        "before": [
+          "4 / 5",
+          "44"
+        ],
+        "adjusted": [
+          "3 / 5",
+          ""
+        ],
+        "ordinaryBefore": "44",
+        "ordinaryAfter": "4"
+      }
+    ],
+    "after": [
+      {
+        "engine": "chromium",
+        "before": [
+          "4 / 5",
+          "44"
+        ],
+        "adjusted": [
+          "4 / 5",
+          "\n44"
+        ],
+        "ordinaryBefore": "44",
+        "ordinaryAfter": "44"
+      },
+      {
+        "engine": "webkit",
+        "before": [
+          "4 / 5",
+          "44"
+        ],
+        "adjusted": [
+          "4 / 5",
+          "\n44"
+        ],
+        "ordinaryBefore": "44",
+        "ordinaryAfter": "44"
+      },
+      {
+        "engine": "firefox",
+        "before": [
+          "4 / 5",
+          "44"
+        ],
+        "adjusted": [
+          "4 / 5",
+          "4"
+        ],
+        "ordinaryBefore": "44",
+        "ordinaryAfter": "4"
+      }
+    ]
+  }
+}

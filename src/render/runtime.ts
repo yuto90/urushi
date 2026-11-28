@@ -154,9 +154,13 @@ export const deckRuntimeJs = `
     return event.defaultPrevented || (target instanceof Element && (target.isContentEditable ||
       target.closest('a[href], button, input, select, textarea, label, summary, audio[controls], video[controls]')));
   }
+  function hasTextSelection() {
+    var selection = window.getSelection();
+    return selection && !selection.isCollapsed;
+  }
 
   document.addEventListener('keydown', function (event) {
-    if (event.altKey || event.ctrlKey || event.metaKey || isControlEvent(event)) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && hasTextSelection()) || isControlEvent(event)) return;
     if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'PageDown') { event.preventDefault(); next(); }
     if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); prev(); }
     if (event.key === 'Home') { event.preventDefault(); go(0); }
@@ -170,7 +174,7 @@ export const deckRuntimeJs = `
     // WebKit can report a touch tap as a mouse click after its touch pointerdown.
     var pointerType = pressedPointerType || event.pointerType;
     pressedPointerType = undefined;
-    if (params.has('print') || isControlEvent(event)) return;
+    if (params.has('print') || isControlEvent(event) || hasTextSelection()) return;
     var x = event.clientX || 0;
     if (x > window.innerWidth * 0.72) next();
     else if (window.parent === window && current > 0 && event.detail > 0 && x < window.innerWidth * 0.28) {
