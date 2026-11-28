@@ -40,6 +40,7 @@ function App() {
   const partials = useRef<string[]>([]);
   const locked = useRef(false);
   const cache = useRef(new Map<string, Preview>());
+  const drafts = useRef(new Map<string, { text: string; target: Target }>());
   const upload = useRef<HTMLInputElement>(null);
   const exportMenu = useRef<HTMLDetailsElement>(null);
   const endChat = useRef<HTMLDivElement>(null);
@@ -72,6 +73,12 @@ function App() {
     };
   }, [expires]);
   useEffect(() => { endChat.current?.scrollIntoView({ block: 'nearest' }); }, [pending, steps, project]);
+  useEffect(() => {
+    if (!project) return;
+    const key = project.id + ':' + version;
+    if (text) drafts.current.set(key, { text, target });
+    else drafts.current.delete(key);
+  }, [project, version, text, target]);
 
   async function perform(work: () => Promise<void>) {
     if (locked.current) return;
@@ -97,7 +104,9 @@ function App() {
   }
   async function open(doc: Project, number: number, at = 0) {
     const media = await mediaFor(doc, number);
-    setProject(doc); setVersion(number); setEditing(true); setText(''); setTarget(entire); show(media, at);
+    const draft = drafts.current.get(doc.id + ':' + number);
+    setProject(doc); setVersion(number); setEditing(true);
+    setText(draft?.text ?? ''); setTarget(draft?.target ?? entire); show(media, at);
   }
   function openChatVersion(number: number) {
     if (!project) return;
@@ -105,6 +114,7 @@ function App() {
     void perform(() => open(project, number, target.kind === 'deck' ? 0 : target.index));
   }
   function home() {
+    drafts.current.clear();
     cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
     setPlayback(undefined); setText(''); setTarget(entire); setError(''); setPending(undefined);
     if (!hosted) storage.list().then(setRecent).catch((err) => setError(String(err)));
@@ -160,7 +170,7 @@ function App() {
         messages: [...project.messages, { role: 'assistant', version: next, text: `v${version} を復元しました。` }] };
       if (!hosted) await storage.save(doc, latest);
       cache.current.set(doc.id + ':' + next, deck);
-      remember(doc); setVersion(next); setTarget(entire); show(deck, index);
+      remember(doc); setVersion(next); setText(''); setTarget(entire); show(deck, index);
     });
   }
   function loadBackup(file?: File) {
