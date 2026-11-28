@@ -102,3 +102,26 @@ test('a standalone milestone link works in an already open deck and through brow
   assert.equal(new URL(page.url()).hash, '#detail');
   await displayed(3);
 });
+
+test('dragging text in the navigation area keeps the slide and its selection available to copy', async (t) => {
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.setContent(renderDeckHtml({ meta: { title: '問い合わせ内訳' }, slides: [
+    { type: 'custom', title: '内訳', html: '<p style="position:absolute;right:8%;top:40%;font-size:48px">利用者20件</p>' },
+    { type: 'conclusion', title: '次の議題', conclusion: '手順を見直す' },
+  ] }, []));
+  const text = page.getByText('利用者20件', { exact: true });
+  const box = await text.boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 1, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, y, { steps: 12 });
+  await page.mouse.up();
+  assert.equal(await page.locator('.deck-footer').innerText(), '1 / 2');
+  assert.equal(await page.evaluate(() => window.getSelection().toString()), '利用者20件');
+  await page.keyboard.press('Shift+ArrowLeft');
+  assert.equal(await page.locator('.deck-footer').innerText(), '1 / 2');
+  await page.mouse.click(1230, 600);
+  assert.equal(await page.locator('.deck-footer').innerText(), '2 / 2');
+});
