@@ -148,13 +148,30 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   await submit('資料全体のタイトルを「年度レビュー」に変更', 4);
   await page.getByRole('button', { name: 'v2 を表示', exact: true }).click(); await version(2);
   await headline('成長は下半期に集中');
+  const draft = page.getByRole('textbox', { name: '修正の依頼' });
+  await page.getByRole('button', { name: 'この区間を修正' }).click();
+  await draft.fill('見出しの前にグラフを強調');
   await page.getByRole('button', { name: 'v3 を表示', exact: true }).click(); await version(3);
   await headline('法人向けの伸び');
+  assert.equal(await draft.inputValue(), '');
+  await page.getByRole('button', { name: 'この1枚を修正' }).click();
+  await draft.fill('契約の内訳を確認');
+  await page.getByLabel('表示する版').selectOption('2'); await version(2);
+  assert.equal(await draft.inputValue(), '見出しの前にグラフを強調');
+  assert.match(await page.locator('.scope').innerText(), /年間売上 → 下半期の切り替え/);
+  await page.getByRole('button', { name: 'v3 を表示', exact: true }).click(); await version(3);
+  assert.equal(await draft.inputValue(), '契約の内訳を確認');
+  assert.match(await page.locator('.scope').innerText(), /対象：3枚目/);
   await page.getByLabel('表示する版').selectOption('1'); await version(1);
   await thumb(3).click();
   await headline('10月の成長を支えた契約');
   await shot('history');
+  await draft.fill('元の版で検討中の依頼');
   await page.getByRole('button', { name: 'この版を復元' }).click(); await version(5);
+  assert.equal(await draft.inputValue(), '');
+  await page.getByLabel('表示する版').selectOption('1'); await version(1);
+  assert.equal(await draft.inputValue(), '元の版で検討中の依頼');
+  await page.getByLabel('表示する版').selectOption('5'); await version(5);
 
   async function download(label, file) {
     await page.getByLabel('書き出し', { exact: true }).click();
