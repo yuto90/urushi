@@ -24,6 +24,8 @@ function BarPlot({ chart, slide }: { chart: Exclude<Chart, { kind: 'flow' }>; sl
           {chart.bars.map((bar, i) => <g class="chart-bar" data-label={bar.label} data-value={bar.value}
               opacity={!slide.highlight?.length || slide.highlight.includes(bar.label) ? 1 : 0.28}>
             <rect x={x(i) - step * 0.28} y={y(bar.value)} width={step * 0.56} height={baseline - y(bar.value)} rx="5"/>
+            <rect class="chart-value-background" aria-hidden="true" x={x(i)} y={y(bar.value) - 46}
+              style={{ width: `min(${labelWidth}px, ${String(bar.value).length + 0.45}ch)` }} height="37" rx="4"/>
             <text x={x(i)} y={y(bar.value) - 16} text-anchor="middle">{bar.value}</text>
             <foreignObject x={x(i) - labelWidth / 2} y={labelTop} width={labelWidth} height={viewBoxHeight - labelTop}>
               <div class="chart-label">{bar.label}</div>
@@ -79,6 +81,13 @@ export const chartCss = `
 .shared-chart svg .chart-unit {fill:var(--urushi-color-muted);font-size:25px}
 .shared-chart .chart-label {color:var(--urushi-color-muted);font:500 25px/26px var(--urushi-font-sans);text-align:center;text-wrap:balance;overflow-wrap:anywhere}
 .chart-bar rect {fill:var(--urushi-color-accent)}
+.chart-value-background {display:none}
+@media print {
+  :root:not(.print-mode) .chart-value-background {
+    display:inline;fill:var(--urushi-color-bg);font:500 31px var(--urushi-font-sans);
+    transform-box:fill-box;transform:translateX(-50%);
+  }
+}
 .chart-leader {fill:none;stroke:var(--urushi-color-cool);stroke-width:3;stroke-dasharray:1}
 .chart-breakdown rect {fill:var(--urushi-color-panel);stroke:var(--urushi-color-line);stroke-width:2}
 .chart-breakdown .breakdown-title,.chart-breakdown .breakdown-value {fill:var(--urushi-color-accent-strong);font-weight:700}

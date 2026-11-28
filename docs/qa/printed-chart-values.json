@@ -1,0 +1,246 @@
+{
+  "operation": "Open standalone HTML offline, use the browser print dialog, Save as PDF, and return to the slide.",
+  "browser": "Chromium on isolated Linux/X11",
+  "trials": [
+    {
+      "phase": "before",
+      "browserBackgroundGraphics": "off",
+      "file": "annual-first",
+      "pages": 3,
+      "value": 96,
+      "otherValues": [
+        68,
+        28
+      ],
+      "searchableCopiesOfValue": 1,
+      "glyphAreaColors": [
+        [
+          255,
+          255,
+          255
+        ],
+        [
+          245,
+          241,
+          231
+        ]
+      ],
+      "contrastRatio": 1.13,
+      "navigation": [
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "phase": "before",
+      "browserBackgroundGraphics": "off",
+      "file": "monthly-fourth",
+      "pages": 5,
+      "value": 64,
+      "otherValues": [
+        44,
+        20
+      ],
+      "searchableCopiesOfValue": 1,
+      "glyphAreaColors": [
+        [
+          255,
+          255,
+          255
+        ],
+        [
+          245,
+          241,
+          231
+        ]
+      ],
+      "contrastRatio": 1.13,
+      "navigation": [
+        4,
+        5,
+        4
+      ]
+    },
+    {
+      "phase": "before",
+      "browserBackgroundGraphics": "on",
+      "file": "annual-first",
+      "pages": 3,
+      "value": 96,
+      "otherValues": [
+        68,
+        28
+      ],
+      "searchableCopiesOfValue": 1,
+      "glyphAreaColors": [
+        [
+          19,
+          23,
+          30
+        ],
+        [
+          245,
+          241,
+          231
+        ]
+      ],
+      "contrastRatio": 15.93,
+      "navigation": [
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "phase": "before",
+      "browserBackgroundGraphics": "on",
+      "file": "monthly-fourth",
+      "pages": 5,
+      "value": 64,
+      "otherValues": [
+        44,
+        20
+      ],
+      "searchableCopiesOfValue": 1,
+      "glyphAreaColors": [
+        [
+          18,
+          21,
+          28
+        ],
+        [
+          245,
+          241,
+          231
+        ]
+      ],
+      "contrastRatio": 16.19,
+      "navigation": [
+        4,
+        5,
+        4
+      ]
+    },
+    {
+      "phase": "after",
+      "browserBackgroundGraphics": "off",
+      "file": "annual-first",
+      "pages": 3,
+      "value": 96,
+      "otherValues": [
+        68,
+        28
+      ],
+      "searchableCopiesOfValue": 1,
+      "glyphAreaColors": [
+        [
+          15,
+          18,
+          24
+        ],
+        [
+          245,
+          241,
+          231
+        ]
+      ],
+      "contrastRatio": 16.62,
+      "navigation": [
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "phase": "after",
+      "browserBackgroundGraphics": "off",
+      "file": "monthly-fourth",
+      "pages": 5,
+      "value": 64,
+      "otherValues": [
+        44,
+        20
+      ],
+      "searchableCopiesOfValue": 1,
+      "glyphAreaColors": [
+        [
+          15,
+          18,
+          24
+        ],
+        [
+          245,
+          241,
+          231
+        ]
+      ],
+      "contrastRatio": 16.62,
+      "navigation": [
+        4,
+        5,
+        4
+      ]
+    },
+    {
+      "phase": "after",
+      "browserBackgroundGraphics": "on",
+      "file": "annual-first",
+      "pages": 3,
+      "value": 96,
+      "otherValues": [
+        68,
+        28
+      ],
+      "searchableCopiesOfValue": 1,
+      "glyphAreaColors": [
+        [
+          15,
+          18,
+          24
+        ],
+        [
+          245,
+          241,
+          231
+        ]
+      ],
+      "contrastRatio": 16.62,
+      "navigation": [
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "phase": "after",
+      "browserBackgroundGraphics": "on",
+      "file": "monthly-fourth",
+      "pages": 5,
+      "value": 64,
+      "otherValues": [
+        44,
+        20
+      ],
+      "searchableCopiesOfValue": 1,
+      "glyphAreaColors": [
+        [
+          15,
+          18,
+          24
+        ],
+        [
+          245,
+          241,
+          231
+        ]
+      ],
+      "contrastRatio": 16.62,
+      "navigation": [
+        4,
+        5,
+        4
+      ]
+    }
+  ]
+}
