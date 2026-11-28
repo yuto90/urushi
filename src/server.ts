@@ -164,7 +164,7 @@ export async function createEditorServer(defaultProvider: ProviderName, hosted?:
           }
         }
         const job = newJob(body.overview, provider, owner);
-        void runGenerationJob(job, revision);
+        void runGenerationJob(job, revision, animations);
         sendJson(response, 202, { id: job.id, status: job.status });
         return;
       }
@@ -202,7 +202,7 @@ export async function createEditorServer(defaultProvider: ProviderName, hosted?:
           const index = Number(url.searchParams.get('slide'));
           if (action === 'thumb' && !deck.slides[index]) { sendText(response, 404, '枚数を確認してください'); return; }
           response.setHeader('content-security-policy', 'sandbox allow-scripts');
-          sendText(response, 200, action === 'thumb' ? renderThumbnail(deck, index) : renderDeckHtml(deck, animations), 'text/html; charset=utf-8');
+          sendText(response, 200, action === 'thumb' ? renderThumbnail(deck, index, animations) : renderDeckHtml(deck, animations), 'text/html; charset=utf-8');
           return;
         }
         if (request.method === 'GET' && action === 'html') {

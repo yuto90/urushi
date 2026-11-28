@@ -2,12 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { renderToString } from 'preact-render-to-string';
-import type { AnimationSpec } from '../animations/index.js';
+import { builtInAnimations, type AnimationSpec } from '../animations/index.js';
 import type { Deck, Slide } from '../schema/index.js';
 import { ChartSlide, chartCss } from '../templates/chart.js';
 import { SlideTemplate } from '../templates/index.js';
 import { slideCss, tokenCss } from '../tokens/theme.js';
 import { deckRuntimeJs } from './runtime.js';
+import { numericSlideHtml } from './numeric-slide.js';
 
 const require = createRequire(import.meta.url);
 
@@ -15,7 +16,8 @@ function inlineSafe(text: string): string {
   return text.replace(/<\/script/gi, '<\\/script');
 }
 
-export function renderSlide(deck: Deck, slide: Slide, index: number): string {
+export function renderSlide(deck: Deck, slide: Slide, index: number, animations = builtInAnimations): string {
+  if (slide.type === 'custom') slide = { ...slide, html: numericSlideHtml(slide, animations) };
   const body = renderToString(slide.type === 'chart'
     ? ChartSlide({ chart: deck.charts!.find((chart) => chart.id === slide.chartId)!, slide, index })
     : SlideTemplate({ slide, index }));
@@ -57,10 +59,10 @@ export function renderStreamFrame() {
     </script></body></html>`;
 }
 
-export function renderThumbnail(deck: Deck, index: number) {
+export function renderThumbnail(deck: Deck, index: number, animations = builtInAnimations) {
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8">${policy()}<style>${tokenCss}${slideCss}${chartCss}
   svg.thumbnail{display:block;width:100vw;height:100vh}.thumbnail .slide{display:block}
-  </style></head><body><svg class="thumbnail" viewBox="0 0 1920 1080"><foreignObject width="1920" height="1080"><div xmlns="http://www.w3.org/1999/xhtml">${renderSlide(deck, deck.slides[index], index)}</div></foreignObject></svg></body></html>`;
+  </style></head><body><svg class="thumbnail" viewBox="0 0 1920 1080"><foreignObject width="1920" height="1080"><div xmlns="http://www.w3.org/1999/xhtml">${renderSlide(deck, deck.slides[index], index, animations)}</div></foreignObject></svg></body></html>`;
 }
 
 export function renderDeckHtml(deck: Deck, animationSpecs: AnimationSpec[]): string {
@@ -71,7 +73,7 @@ export function renderDeckHtml(deck: Deck, animationSpecs: AnimationSpec[]): str
     gsap = 'window.gsap=undefined;';
   }
 
-  const slides = deck.slides.map((slide, index) => renderSlide(deck, slide, index)).join('\n');
+  const slides = deck.slides.map((slide, index) => renderSlide(deck, slide, index, animationSpecs)).join('\n');
   const nonce = randomBytes(18).toString('base64');
   const title = escapeHtml(deck.meta.title);
   const specJson = inlineSafe(JSON.stringify(serializableSpecs(animationSpecs)));
