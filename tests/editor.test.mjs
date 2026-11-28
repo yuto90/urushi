@@ -148,11 +148,32 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   await headline('法人向けの伸び');
   await page.getByRole('button', { name: 'この1枚を修正' }).click(); await page.locator('.scope').click();
   await submit('資料全体のタイトルを「年度レビュー」に変更', 4);
+  await page.getByRole('button', { name: 'v2 を表示', exact: true }).click(); await version(2);
+  await headline('成長は下半期に集中');
+  const draft = page.getByRole('textbox', { name: '修正の依頼' });
+  await page.getByRole('button', { name: 'この区間を修正' }).click();
+  await draft.fill('見出しの前にグラフを強調');
+  await page.getByRole('button', { name: 'v3 を表示', exact: true }).click(); await version(3);
+  await headline('法人向けの伸び');
+  assert.equal(await draft.inputValue(), '');
+  await page.getByRole('button', { name: 'この1枚を修正' }).click();
+  await draft.fill('契約の内訳を確認');
+  await page.getByLabel('表示する版').selectOption('2'); await version(2);
+  assert.equal(await draft.inputValue(), '見出しの前にグラフを強調');
+  assert.match(await page.locator('.scope').innerText(), /年間売上 → 下半期の切り替え/);
+  await page.getByRole('button', { name: 'v3 を表示', exact: true }).click(); await version(3);
+  assert.equal(await draft.inputValue(), '契約の内訳を確認');
+  assert.match(await page.locator('.scope').innerText(), /対象：3枚目/);
   await page.getByLabel('表示する版').selectOption('1'); await version(1);
   await thumb(3).click();
   await headline('10月の成長を支えた契約');
   await shot('history');
+  await draft.fill('元の版で検討中の依頼');
   await page.getByRole('button', { name: 'この版を復元' }).click(); await version(5);
+  assert.equal(await draft.inputValue(), '');
+  await page.getByLabel('表示する版').selectOption('1'); await version(1);
+  assert.equal(await draft.inputValue(), '元の版で検討中の依頼');
+  await page.getByLabel('表示する版').selectOption('5'); await version(5);
 
   async function download(label, file) {
     await page.getByLabel('書き出し', { exact: true }).click();
@@ -178,6 +199,12 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   assert.deepEqual(c.slides.slice(0,2), b.slides.slice(0,2)); assert.deepEqual(c.charts,b.charts);
   assert.equal(c.slides[2].headline,'法人向けの伸び'); assert.equal(d.meta.title,'年度レビュー');
   assert.deepEqual(d.slides[2], c.slides[2]); assert.equal(d.slides[0].headline,'年度レビュー');
+
+  await page.getByRole('button', { name: '新規作成' }).click();
+  assert.equal(await page.getByRole('radio', { name: '自動' }).isChecked(), true);
+  await page.locator('.recent button').first().click(); await version(5);
+  await page.getByLabel('表示する版').selectOption('1'); await version(1);
+  assert.equal(await draft.inputValue(), '');
 
   await page.reload();
   await page.getByRole('heading', { name: '最近の資料' }).waitFor();
@@ -226,4 +253,33 @@ test('edit, compare, present, restore, export and resume through the editor', { 
     sameReplayStart: before, browser: browser.version(),
   }, null, 2));
   assert.deepEqual(errors, []);
+});
+
+test('presentation navigation keeps the selected thumbnail visible in a narrow filmstrip', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  const strip = page.getByRole('navigation', { name: 'スライド一覧' });
+  const active = page.frameLocator('.deck-frame').locator('.slide.active');
+  const visible = () => strip.evaluate(nav => {
+    const selected = nav.querySelector('[aria-current="page"]').getBoundingClientRect();
+    const bounds = nav.getBoundingClientRect();
+    return selected.left >= bounds.left - 1 && selected.right <= bounds.right + 1;
+  });
+  await active.waitFor();
+  await page.getByRole('button', { name: '全画面で発表' }).click();
+  await page.waitForFunction(() => Boolean(document.fullscreenElement));
+  await page.keyboard.press('End');
+  await active.getByRole('heading', { name: '次回の会議で確認すること' }).waitFor();
+  await page.evaluate(() => document.exitFullscreen());
+  assert.equal(await visible(), true, 'the last thumbnail should be visible after leaving the presentation');
+  await page.getByRole('button', { name: '全画面で発表' }).click();
+  await page.waitForFunction(() => Boolean(document.fullscreenElement));
+  await page.keyboard.press('Home');
+  await active.getByRole('heading', { name: '12月に取り組みたいこと' }).waitFor();
+  await page.evaluate(() => document.exitFullscreen());
+  assert.equal(await visible(), true, 'the first thumbnail should be visible when navigating back');
 });

@@ -45,6 +45,7 @@ function App() {
   const partialPaint = useRef<string>(undefined);
   const locked = useRef(false);
   const cache = useRef(new Map<string, Preview>());
+  const drafts = useRef(new Map<string, { text: string; target: Target }>());
   const upload = useRef<HTMLInputElement>(null);
   const exportMenu = useRef<HTMLDetailsElement>(null);
   const endChat = useRef<HTMLDivElement>(null);
@@ -77,6 +78,12 @@ function App() {
     };
   }, [expires]);
   useEffect(() => { endChat.current?.scrollIntoView({ block: 'nearest' }); }, [pending, steps, project]);
+  useEffect(() => {
+    if (!project) return;
+    const key = project.id + ':' + version;
+    if (text) drafts.current.set(key, { text, target });
+    else drafts.current.delete(key);
+  }, [project, version, text, target]);
 
   async function perform(work: () => Promise<void>) {
     if (locked.current) return;
@@ -102,10 +109,19 @@ function App() {
   }
   async function open(doc: Project, number: number, at = 0) {
     const media = await mediaFor(doc, number);
-    setProject(doc); setVersion(number); setEditing(true); setText(''); setTarget(entire); show(media, at);
+    const draft = drafts.current.get(doc.id + ':' + number);
+    setProject(doc); setVersion(number); setEditing(true);
+    setText(draft?.text ?? ''); setTarget(draft?.target ?? entire); show(media, at);
+  }
+  function openChatVersion(number: number) {
+    if (!project) return;
+    const { target } = project.versions[number - 1];
+    void perform(() => open(project, number, target.kind === 'deck' ? 0 : target.index));
   }
   function home() {
-    setBackground('auto'); cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
+    drafts.current.clear();
+    setBackground('auto');
+    cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
     setPlayback(undefined); setText(''); setTarget(entire); setError(''); setPending(undefined);
     if (!hosted) storage.list().then(setRecent).catch((err) => setError(String(err)));
   }
@@ -164,7 +180,7 @@ function App() {
         messages: [...project.messages, { role: 'assistant', version: next, text: `v${version} を復元しました。` }] };
       if (!hosted) await storage.save(doc, latest);
       cache.current.set(doc.id + ':' + next, deck);
-      remember(doc); setVersion(next); setTarget(entire); show(deck, index);
+      remember(doc); setVersion(next); setText(''); setTarget(entire); show(deck, index);
     });
   }
   function loadBackup(file?: File) {
@@ -246,7 +262,7 @@ function App() {
         <div className="messages" role="log">{[...(project?.messages ?? []), ...(pending ? [pending] : [])].map((msg, i) =>
           <div className={'message ' + msg.role} key={i}>{msg.role === 'assistant' && <span className="assistant-icon"><Layers2 size={15}/></span>}
             <div>{msg.scope && <small>{msg.scope}</small>}<p>{msg.text}</p>{msg.role === 'assistant' &&
-            <button disabled={busy} className="version-link" onClick={() => void perform(() => open(project!, msg.version))}>v{msg.version} を表示<ChevronRight size={12}/></button>}</div></div>)}
+            <button disabled={busy} className="version-link" onClick={() => openChatVersion(msg.version)}>v{msg.version} を表示<ChevronRight size={12}/></button>}</div></div>)}
           {pending && <div className="progress" role="status">{steps.map((step, i) => <div key={i}>
             {i === steps.length - 1 ? <LoaderCircle size={15} className="spin"/> : <Check size={15}/>}
             <span>{step}</span></div>)}<small>{chars.toLocaleString()}文字受信</small></div>}
