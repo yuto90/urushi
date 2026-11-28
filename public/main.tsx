@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDownToLine, ArrowRight, BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, Download, FileText, FolderClock, History, Layers2, LoaderCircle, MessageSquare, Plus, RotateCcw, Upload } from 'lucide-react';
-import { ApiError, download, downloadArtifact, generate, request, type Preview, type Provider } from './api';
+import { ApiError, download, downloadArtifact, generate, request, type CompletedGeneration, type Preview, type Provider } from './api';
 import { ProjectUpdated, storage, type Message, type Project, type Target } from './storage';
 import { Button } from './components/ui/button';
 import { Composer } from './components/Composer';
@@ -43,6 +43,7 @@ function App() {
   const locked = useRef(false);
   const cache = useRef(new Map<string, Preview>());
   const drafts = useRef(new Map<string, Draft>());
+  const completedRequest = useRef<{ key: string; result: CompletedGeneration } | undefined>(undefined);
   const upload = useRef<HTMLInputElement>(null);
   const exportMenu = useRef<HTMLDetailsElement>(null);
   const endChat = useRef<HTMLDivElement>(null);
@@ -128,6 +129,7 @@ function App() {
   }
   function home() {
     drafts.current.clear();
+    completedRequest.current = undefined;
     cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
     setPlayback(undefined); setDraft(emptyDraft); setError(''); setAttempt(undefined);
     if (!hosted) storage.list().then(setRecent).catch((err) => setError(String(err)));
@@ -145,6 +147,8 @@ function App() {
       const cleared: Draft = { text: '', target };
       setDraft(current => current === draft ? cleared : current);
       try {
+        const key = JSON.stringify([project?.id, version, target, provider, instruction]);
+        const previous = completedRequest.current;
         const result = await generate({ overview: instruction, provider, yaml: activeVersion?.yaml,
           target: activeVersion ? target : undefined }, (event) => {
           if (event.type === 'phase') {
@@ -152,11 +156,12 @@ function App() {
             if (event.phase === 'fix') setChars(0);
           }
           if (event.type === 'text') setChars(event.chars);
+          if (event.type === 'done') completedRequest.current = { key, result: event };
           if (event.type === 'preview') {
             partials.current.splice(event.from, partials.current.length, ...event.markup);
             show(event.preview, event.preview.slides.length - 1);
           }
-        });
+        }, previous?.key === key ? previous.result : undefined);
         const reply: Message = { role: 'assistant', version: next, text: project
           ? `${target.kind === 'transition' ? '指定した区間の動き' : target.kind === 'slide' ? (target.index + 1) + '枚目' : '資料全体'}を修正しました。`
           : `${result.preview.slides.length}枚の資料を作成しました。` };
@@ -166,6 +171,7 @@ function App() {
           versions: [...(project?.versions ?? []), { yaml: result.yaml, parent: version, target }],
         };
         if (!hosted) await storage.save(doc, next - 1);
+        completedRequest.current = undefined;
         cache.current.set(doc.id + ':' + next, result.preview);
         if (project) drafts.current.delete(project.id + ':' + version);
         remember(doc); setVersion(next); setAttempt(undefined); setDraft(current => current === cleared ? emptyDraft : current);

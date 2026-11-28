@@ -1,6 +1,7 @@
 import type { Preview, JobEvent } from '../src/editor-protocol';
 export type { Preview, JobEvent };
 export type Provider = 'mock' | 'vertex-gemini' | 'vertex-claude';
+export type CompletedGeneration = Extract<JobEvent, { type: 'done' }>;
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -28,9 +29,22 @@ export function asset(preview: Preview, action: 'html' | 'thumb', slide?: number
   return url.href;
 }
 
-export async function generate(body: unknown, receive: (event: JobEvent) => void) {
+async function readCompletedGeneration(done: CompletedGeneration) {
+  const res = await fetch(`/api/jobs/${done.preview.id}/yaml`);
+  if (!res.ok) throw new ApiError(res.status, '完成した YAML を取得できません');
+  return { ...done, yaml: await res.text() };
+}
+
+export async function generate(body: unknown, receive: (event: JobEvent) => void, completed?: CompletedGeneration) {
+  if (completed) {
+    try {
+      return await readCompletedGeneration(completed);
+    } catch (err) {
+      if (!(err instanceof ApiError && (err.status === 404 || err.status === 410))) throw err;
+    }
+  }
   const { id } = await request<{ id: string }>('/api/generate', body);
-  const done = await new Promise<Extract<JobEvent, { type: 'done' }>>((resolve, reject) => {
+  const done = await new Promise<CompletedGeneration>((resolve, reject) => {
     const events = new EventSource(`/api/jobs/${id}/events`);
     events.onmessage = ({ data }) => {
       const event: JobEvent = JSON.parse(data);
@@ -42,9 +56,7 @@ export async function generate(body: unknown, receive: (event: JobEvent) => void
       if (events.readyState === EventSource.CLOSED) reject(new Error('生成ジョブに接続できません。もう一度送信してください'));
     };
   });
-  const res = await fetch(`/api/jobs/${id}/yaml`);
-  if (!res.ok) throw new Error('完成した YAML を取得できません');
-  return { ...done, yaml: await res.text() };
+  return readCompletedGeneration(done);
 }
 
 export async function downloadArtifact(preview: Preview, format: string, filename: string) {
