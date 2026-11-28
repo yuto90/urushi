@@ -409,11 +409,22 @@ test('a second tab can review a newer version without losing its scoped request 
   const field = second.getByRole('textbox', { name: '修正の依頼' });
   const instruction = '見出しを「請求書の再発行を改善する」に変更';
   await field.fill(instruction);
+  const reader = await context.newPage();
+  await reader.goto(base);
+  const recent = reader.locator('.recent button').first();
+  await recent.getByText('v1', { exact: true }).waitFor();
 
   await first.getByRole('button', { name: 'この1枚を修正' }).click();
   await first.getByRole('textbox', { name: '修正の依頼' }).fill('見出しを「次回の方針を確認」に変更');
   await first.getByRole('button', { name: '送信' }).click();
   await heading(first).getByText('次回の方針を確認').waitFor();
+
+  await recent.click();
+  await heading(reader).waitFor();
+  assert.equal(await reader.getByLabel('表示する版').inputValue(), '2', 'an already-open home must reopen the saved version');
+  await heading(reader).getByText('次回の方針を確認').waitFor();
+  await reader.getByRole('button', { name: 'Urushi ホーム' }).click();
+  await recent.getByText('v2', { exact: true }).waitFor();
 
   let runs = 0;
   second.on('request', req => { if (new URL(req.url()).pathname === '/api/generate') runs++; });
@@ -432,6 +443,9 @@ test('a second tab can review a newer version without losing its scoped request 
   await heading(second).getByText('請求書の再発行を改善する').waitFor();
   assert.equal(await history.inputValue(), '3');
   assert.equal(runs, 1);
+  await reader.bringToFront();
+  await reader.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await recent.getByText('v3', { exact: true }).waitFor();
   await history.selectOption('2');
   await second.locator('.thumb').first().click();
   await heading(second).getByText('次回の方針を確認').waitFor();
