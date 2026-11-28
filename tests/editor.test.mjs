@@ -243,3 +243,32 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   }, null, 2));
   assert.deepEqual(errors, []);
 });
+
+test('presentation navigation keeps the selected thumbnail visible in a narrow filmstrip', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  await page.locator('input[type=file]').setInputFiles(resolve('docs/qa/bar-chart-labels/support-review.json'));
+  const strip = page.getByRole('navigation', { name: 'スライド一覧' });
+  const active = page.frameLocator('.deck-frame').locator('.slide.active');
+  const visible = () => strip.evaluate(nav => {
+    const selected = nav.querySelector('[aria-current="page"]').getBoundingClientRect();
+    const bounds = nav.getBoundingClientRect();
+    return selected.left >= bounds.left - 1 && selected.right <= bounds.right + 1;
+  });
+  await active.waitFor();
+  await page.getByRole('button', { name: '全画面で発表' }).click();
+  await page.waitForFunction(() => Boolean(document.fullscreenElement));
+  await page.keyboard.press('End');
+  await active.getByRole('heading', { name: '次回の会議で確認すること' }).waitFor();
+  await page.evaluate(() => document.exitFullscreen());
+  assert.equal(await visible(), true, 'the last thumbnail should be visible after leaving the presentation');
+  await page.getByRole('button', { name: '全画面で発表' }).click();
+  await page.waitForFunction(() => Boolean(document.fullscreenElement));
+  await page.keyboard.press('Home');
+  await active.getByRole('heading', { name: '12月に取り組みたいこと' }).waitFor();
+  await page.evaluate(() => document.exitFullscreen());
+  assert.equal(await visible(), true, 'the first thumbnail should be visible when navigating back');
+});
