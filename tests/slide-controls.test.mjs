@@ -77,3 +77,27 @@ test('a standalone touch reader can return to the previous slide without a keybo
   await mouse.mouse.click(47, 420);
   assert.equal(await mouse.locator('.deck-footer').textContent(), '2 / 2');
 });
+
+test('a standalone milestone link works in an already open deck and through browser history', async (t) => {
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const html = renderDeckHtml({ meta: { title: '会議の資料' }, slides: [
+    { type: 'custom', title: '議題', html: '<a href="#/3">内訳へ</a>' },
+    { type: 'conclusion', title: '全体', conclusion: '問い合わせ64件' },
+    { type: 'custom', title: '内訳', html: '<a href="#detail">注釈</a><p id="detail">管理者44件、利用者20件</p>' },
+  ] }, []);
+  await page.route('https://deck.test/meeting', (route) => route.fulfill({ contentType: 'text/html', body: html }));
+  await page.goto('https://deck.test/meeting#/1');
+  const position = page.locator('.deck-footer');
+  await page.getByRole('link', { name: '内訳へ' }).click();
+  assert.equal(new URL(page.url()).hash, '#/3');
+  assert.equal(await position.innerText(), '3 / 3');
+  await page.goBack();
+  assert.equal(await position.innerText(), '1 / 3');
+  await page.goForward();
+  assert.equal(await position.innerText(), '3 / 3');
+  await page.getByRole('link', { name: '注釈' }).click();
+  assert.equal(new URL(page.url()).hash, '#detail');
+  assert.equal(await position.innerText(), '3 / 3');
+});

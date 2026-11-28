@@ -204,13 +204,19 @@ export const deckRuntimeJs = `
     playCurrent: function () { playSlide(slides[current]); }
   };
 
-  scaleDeck();
-  var initial = 0;
-  if (window.location.hash.indexOf('#/') === 0) {
-    var slideNumber = Number(window.location.hash.slice(2));
-    if (slideNumber >= 1) initial = slideNumber - 1;
+  function linkedSlide() {
+    var hash = window.location.hash;
+    if (!hash) return 0;
+    if (hash.indexOf('#/') !== 0) return;
+    var slideNumber = Number(hash.slice(2));
+    if (Number.isSafeInteger(slideNumber) && slideNumber >= 1) return slideNumber - 1;
   }
-  go(initial, { hash: false, animate: false, notify: false });
+  window.addEventListener('hashchange', function () {
+    var index = linkedSlide();
+    if (index !== undefined && index !== current) go(index, { hash: false, animate: false });
+  });
+  scaleDeck();
+  go(linkedSlide() ?? 0, { hash: false, animate: false, notify: false });
   if (!staticMode) window.requestAnimationFrame(function () { playSlide(slides[current]); });
 })();
 `;
