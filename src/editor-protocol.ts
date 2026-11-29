@@ -1,4 +1,6 @@
-export interface SlideInfo { name: string; interval: boolean }
+import type { SlideElement } from './slide-elements.js';
+
+export interface SlideInfo { name: string; interval: boolean; elements?: SlideElement[] }
 export interface Preview {
   id: string;
   snapshot?: number;

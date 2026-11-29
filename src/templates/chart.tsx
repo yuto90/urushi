@@ -55,10 +55,10 @@ function FlowPlot({ chart, slide }: { chart: Extract<Chart, { kind: 'flow' }>; s
 
 export function ChartSlide({ chart, slide, index }: { chart: Chart; slide: Milestone; index: number }) {
   return <div class="slide-inner chart-page">
-    <header class="chart-header"><span>{slide.title}</span><span>{String(index + 1).padStart(2, '0')}</span></header>
+    <header class="chart-header"><span data-check-path="title">{slide.title}</span><span>{String(index + 1).padStart(2, '0')}</span></header>
     <div class="chart-host" data-chart-state={JSON.stringify(slide)}>
       <div class="shared-chart" data-chart-id={chart.id}>
-        <h1 class="chart-headline" data-check-text data-check-path="headline">{slide.headline}</h1>
+        <h1 class="chart-headline" data-check-text data-check-path="headline"><span>{slide.headline}</span></h1>
         {chart.kind === 'flow' ? <FlowPlot chart={chart} slide={slide}/> : <BarPlot chart={chart} slide={slide}/>}
         <div class="chart-annotation" data-check-text data-check-path="annotation" style={{opacity: slide.annotation ? 1 : 0}}>{slide.annotation}</div>
       </div>

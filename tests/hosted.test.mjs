@@ -44,6 +44,11 @@ test('hosted API verifies Access and job ownership before accessing data or star
     assert.equal((await gen(await token({ type: 'org' }))).status, 403);
     assert.equal((await gen(access, input, { origin: 'https://other.example' })).status, 403);
     assert.equal((await gen(access, { ...input, provider: 'mock' })).status, 400);
+    const yaml = await readFile('examples/product-review.yaml', 'utf8');
+    const target = { kind: 'element', index: 0, path: 'animation', value: 'count-up' };
+    assert.equal((await gen(access, { ...input, target })).status, 400);
+    assert.equal((await gen(access, { ...input, yaml, target })).status, 422);
+    assert.equal((await gen(access, { ...input, yaml, target: { ...target, index: -1 } })).status, 400);
     settings.ownerEmail = '';
     assert.equal((await gen(access)).status, 503);
     settings.ownerEmail = email;
@@ -57,9 +62,13 @@ test('hosted API verifies Access and job ownership before accessing data or star
     const job = '/api/jobs/' + id;
     assert.equal((await call(job, access)).status, 200);
     assert.equal((await call(job + '/yaml', access)).status, 200);
+    const editor = await call(job + '/html?editor=1', access);
+    assert.match(editor.headers.get('content-security-policy'), /sandbox allow-scripts/);
+    assert.match(await editor.text(), /urushi:picker/);
+    assert.doesNotMatch(await (await call(job + '/html?download=1', access)).text(), /urushi:picker/);
     assert.match((await call(job + '/html', access)).headers.get('cache-control'), /no-store/);
     const unknown = await token({ sub: 'different-principal' });
-    for (const [suffix, body] of [[''], ['/events'], ['/html'], ['/html?snapshot=1'], ['/yaml'], ['/thumb?slide=0'],
+    for (const [suffix, body] of [[''], ['/events'], ['/html?editor=1'], ['/html'], ['/html?snapshot=1'], ['/yaml'], ['/thumb?slide=0'],
       ['/download-pdf'], ['/download-pptx'], ['/rebuild', { yaml: 'unused' }], ['/export', {}]]) {
       assert.equal((await call(job + suffix, undefined, body)).status, 401, suffix);
       assert.equal((await call(job + suffix, unknown, body)).status, 404, suffix);

@@ -1,12 +1,16 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
-import { ChevronLeft, ChevronRight, Expand, Frame, Monitor, PencilLine, Play, SquarePen } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Expand, Frame, Monitor, MousePointer2, PencilLine, Play, SquarePen } from 'lucide-react';
 import { asset, type Preview } from '../api';
+import type { SlideElement } from '../../src/slide-elements';
 import type { Target } from '../storage';
 import { Button } from './ui/button';
 
 export interface Playback { source: Preview; index: number; mode: 'seek' | 'replay' | 'advance'; before?: boolean }
-function DeckFrame({ playback, src, frame, onSlide }: {
+type ElementTarget = Extract<Target, { kind: 'element' }>;
+
+function DeckFrame({ playback, src, frame, onSlide, index, elements, selected, onPick }: {
   playback: Playback; src: string; frame: RefObject<HTMLIFrameElement | null>; onSlide(index: number): void;
+  index: number; elements?: SlideElement[]; selected?: string; onPick(target: ElementTarget): void;
 }) {
   const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(false);
@@ -35,19 +39,42 @@ function DeckFrame({ playback, src, frame, onSlide }: {
   useLayoutEffect(() => {
     if (loaded) frame.current?.contentWindow?.postMessage({ type: 'urushi:' + playback.mode, index: playback.index }, '*');
   }, [frame, loaded, playback]);
+  useLayoutEffect(() => {
+    const source = frame.current?.contentWindow;
+    if (!loaded || !source) return;
+    // The sandbox has an opaque origin. Give only this frame a reply port, and
+    // disconnect it when its page, playback source or editing state changes.
+    const channel = new MessageChannel();
+    channel.port1.onmessage = ({ data }) => {
+      if (document.fullscreenElement) return;
+      const field = elements?.find((el) => el.path === data?.path);
+      if (!field) return;
+      // Shared charts and animated scores may still display a previous value.
+      const displayed = typeof field.value === 'number' ? String(Math.round(field.value)) : field.value.replace(/\r\n?/g, '\n').trim();
+      if (data.text === displayed) onPick({ kind: 'element', index, path: field.path, value: field.value });
+    };
+    source.postMessage({ type: 'urushi:picker', index, paths: elements?.map((el) => el.path) ?? [], selected }, '*', [channel.port2]);
+    return () => { channel.port1.onmessage = null; channel.port1.close(); };
+  }, [frame, loaded, playback, index, elements, selected, onPick]);
   // Reveal only after the runtime has applied the requested state. An early keypress
   // can otherwise race a second seek from the iframe load event.
   return <iframe className="deck-frame" ref={frame} title="スライドプレビュー" sandbox="allow-scripts" allow="fullscreen"
     style={{visibility: ready ? 'visible' : 'hidden'}} src={src} onLoad={() => setLoaded(true)}/>;
 }
 
-export function PreviewPane({ deck, partials, playback, index, select, onSlide, edit, compare, comparison, busy }: {
+export function PreviewPane({ deck, partials, playback, index, select, onSlide, edit, target, onPick, compare, comparison, busy }: {
   deck?: Preview; partials: string[]; playback?: Playback; index: number;
   select(index: number, mode?: Playback['mode']): void; onSlide(index: number): void;
-  edit(target: Target): void; compare(before: boolean): void; comparison?: { parent: number; version: number; index: number }; busy: boolean;
+  target: Target; onPick(target: ElementTarget): void; edit(target: Target): void; compare(before: boolean): void; comparison?: { parent: number; version: number; index: number }; busy: boolean;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const streamFrame = useRef<HTMLIFrameElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  useLayoutEffect(() => {
+    const changed = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', changed);
+    return () => document.removeEventListener('fullscreenchange', changed);
+  }, []);
   const currentThumb = useRef<HTMLButtonElement>(null);
   const canvasArea = useRef<HTMLDivElement>(null);
   const presentButton = useRef<HTMLButtonElement>(null);
@@ -124,7 +151,7 @@ export function PreviewPane({ deck, partials, playback, index, select, onSlide, 
     return () => resize.disconnect();
   }, [deck, index]);
   const partial = !!playback?.source.snapshot;
-  const src = !partial && playback && asset(playback.source, 'html');
+  const src = !partial && playback && asset(playback.source, 'preview');
   const sendPartial = () => {
     if (!partial || !playback) return;
     streamFrame.current?.contentWindow?.postMessage({ type: 'urushi:partial', html: partials[playback.index],
@@ -132,6 +159,7 @@ export function PreviewPane({ deck, partials, playback, index, select, onSlide, 
   };
   useLayoutEffect(sendPartial, [partial, partials, playback]);
   const slide = deck?.slides[index];
+  const elements = !busy && !fullscreen && !presentation && !partial && !playback?.before && playback?.source === deck ? slide?.elements : undefined;
   const interval = slide?.interval && index > 0 ? `${deck!.slides[index - 1].name} → ${slide.name}` : '';
   return <section className="preview-pane" aria-label="プレビュー">
     <div className="preview-toolbar"><h2><Monitor size={17}/>プレビュー</h2>
@@ -142,10 +170,11 @@ export function PreviewPane({ deck, partials, playback, index, select, onSlide, 
       onKeyDown={presentation ? presentationKey : undefined}><div className="canvas">
       <iframe className={'stream-frame' + (partial ? ' visible-frame' : '')} ref={streamFrame} title="生成途中のスライド"
         aria-hidden={!partial} tabIndex={-1} sandbox="allow-scripts" src="/api/preview-frame" onLoad={sendPartial}/>
-      {src && playback ? <DeckFrame key={src} src={src} frame={frame} playback={playback} onSlide={onSlide}/>
+      {src && playback ? <DeckFrame key={src} src={src} frame={frame} playback={playback} onSlide={onSlide}
+        index={index} elements={elements} selected={target.kind === 'element' && target.index === index ? target.path : undefined} onPick={onPick}/>
         : !partial && <div className="empty-canvas"><Frame size={38}/><span>最初のスライドを待っています</span></div>}
     </div>
-    {deck && <div className="page-controls"><Button variant="ghost" size="icon" aria-label="前の節目" disabled={!index}
+    {deck && <div className="page-controls">{!!elements?.length && <span className="pick-hint"><MousePointer2 size={13}/>要素を選んで修正</span>}<Button variant="ghost" size="icon" aria-label="前の節目" disabled={!index}
       onClick={() => step(-1)}><ChevronLeft size={16}/></Button><span>{index + 1} / {deck.slides.length}</span>
       <Button variant="ghost" size="icon" aria-label="次の節目" disabled={index + 1 >= deck.slides.length}
         onClick={() => step(1)}><ChevronRight size={16}/></Button>
