@@ -111,8 +111,11 @@ test('only a visual deck-wide request unlocks existing artwork', async () => {
   const { planBackground } = await import('../dist/ai/background.js');
   const base = { ...source, background: { html: art } };
   const target = { kind: 'deck' };
-  for (const instruction of ['背景の説明を短く', '研究の背景を2行で要約', '背景を変えずに見出しを直す', '「背景」を「経緯」に変更']) {
+  for (const instruction of ['各社の創業背景を追加して', '背景の説明を短く', '研究の背景を2行で要約', '背景を変えずに見出しを直す', '「背景」を「経緯」に変更']) {
     assert.deepEqual(planBackground('auto', instruction, { base, target, instruction }), { kind: 'keep', value: base.background });
+  }
+  for (const request of ['背景が暗いので明るくしてください', '背景の波をもう少し細く']) {
+    assert.equal(planBackground('auto', request, { base, target, instruction: request }).kind, 'ai');
   }
   assert.equal(planBackground('auto', '全ページに青い波紋を敷いて').kind, 'ai');
   const instruction = '研究の背景を説明し、背景には藍色の波を描く';
@@ -130,4 +133,25 @@ test('a background-only revision changes the artwork and keeps the mock deck con
   const { background, ...content } = parse(await readFile(result.deckPath, 'utf8'));
   assert.match(background.html, /gradient/);
   assert.deepEqual(content, source);
+});
+
+test('background revisions receive their own saved art and element revisions retain it locally', async () => {
+  for (const original of [{ preset: 'grid' }, { html: art }]) {
+    const dir = await out(), deckPath = join(dir, 'source.yaml');
+    await writeFile(deckPath, stringify({ ...source, background: original }));
+    const provider = recordingProvider({ ...source, background: { html: art.replace('#103b45', '#275661') } });
+    const result = await fixExistingDeck({ provider, overview: '背景を少し明るくして', deckPath, outDir: dir, target: { kind: 'deck' } });
+    assert.ok(result.ok);
+    assert.deepEqual(provider.requests[0].edit.base.background, original);
+    assert.ok(provider.requests[0].prompt.includes(original.html ?? 'preset: grid'));
+    const fieldProvider = recordingProvider({ value: '朝の潮位' });
+    const fieldEdit = await fixExistingDeck({ provider: fieldProvider, overview: '見出しを変更', deckPath,
+      outDir: await out(), target: { kind: 'element', index: 0, path: 'title', value: slide.title } });
+    assert.ok(fieldEdit.ok);
+    assert.equal(fieldProvider.requests[0].edit.base.background, undefined);
+    assert.ok(!fieldProvider.requests[0].prompt.includes(original.html ?? 'grid'));
+    assert.deepEqual(parse(await readFile(fieldEdit.deckPath, 'utf8')), {
+      ...source, background: original, slides: [{ ...slide, title: '朝の潮位' }],
+    });
+  }
 });

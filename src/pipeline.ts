@@ -108,10 +108,10 @@ export function customHtmlWarnings(deck: Deck): string[] {
   return warnings;
 }
 
-export async function buildDeck(deckPath: string, outDir?: string): Promise<BuildResult> {
+export async function buildDeck(deckPath: string, outDir?: string, catalog?: AnimationSpec[]): Promise<BuildResult> {
   const absoluteDeckPath = resolve(deckPath);
   const deck = await readDeckFile(absoluteDeckPath);
-  const animations = await loadAnimationCatalog(process.cwd());
+  const animations = catalog ?? await loadAnimationCatalog();
   const errors = semanticErrors(deck, animations);
   const outputDirectory = resolve(outDir ?? join('out', checkOutputName(absoluteDeckPath)));
   await mkdir(outputDirectory, { recursive: true });

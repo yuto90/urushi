@@ -8,6 +8,7 @@ import { ChartSlide, chartCss } from '../templates/chart.js';
 import { SlideTemplate } from '../templates/index.js';
 import { slideCss, tokenCss } from '../tokens/theme.js';
 import { backgroundPaint } from './background.js';
+import { installElementPicker, pickerCss } from './element-picker.js';
 import { deckRuntimeJs } from './runtime.js';
 import { numericSlideHtml } from './numeric-slide.js';
 
@@ -73,7 +74,7 @@ export function renderThumbnail(deck: Deck, index: number, animations = builtInA
   </style></head><body><svg class="thumbnail" viewBox="0 0 1920 1080"><foreignObject width="1920" height="1080"><div xmlns="http://www.w3.org/1999/xhtml">${renderSlide(deck, deck.slides[index], index, animations)}</div></foreignObject></svg></body></html>`;
 }
 
-export function renderDeckHtml(deck: Deck, animationSpecs: AnimationSpec[]): string {
+export function renderDeckHtml(deck: Deck, animationSpecs: AnimationSpec[], options: { editor?: boolean } = {}): string {
   let gsap = '';
   try {
     gsap = readFileSync(require.resolve('gsap/dist/gsap.min.js'), 'utf8');
@@ -92,7 +93,7 @@ export function renderDeckHtml(deck: Deck, animationSpecs: AnimationSpec[]): str
 ${policy(nonce)}
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${title}</title>
-<style>${tokenCss}\n${slideCss}\n${chartCss}\n${backgroundStyle(deck)}</style>
+<style>${tokenCss}\n${slideCss}\n${chartCss}\n${backgroundStyle(deck)}${options.editor ? pickerCss : ''}</style>
 </head>
 <body>
 <div class="urushi-stage">
@@ -104,6 +105,7 @@ ${slides}
 <script nonce="${nonce}">${inlineSafe(gsap)}</script>
 <script nonce="${nonce}">window.__URUSHI_ANIMATIONS__=${specJson};</script>
 <script nonce="${nonce}">${inlineSafe(deckRuntimeJs)}</script>
+${options.editor ? `<script nonce="${nonce}">(${installElementPicker.toString()})();</script>` : ''}
 </body>
 </html>`;
 }

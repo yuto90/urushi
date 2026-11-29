@@ -73,7 +73,9 @@ button {font-size:14px}
 .version-link {display:flex;align-items:center;gap:2px;color:#45678c;font-size:14px;margin:5px 0 0}
 .chat-input {padding:14px 17px 20px;border-top:1px solid #e8ecf1}
 .scope-label {display:block;margin:0 0 8px;color:#617187;font-size:12px}
-.scope {gap:4px;font-size:14px;color:#284d7d;background:#e9f0f9;border-radius:6px;padding:3px 6px;margin-bottom:6px}
+.scope {max-width:100%;text-align:left;gap:4px;font-size:14px;color:#284d7d;background:#e9f0f9;border-radius:6px;padding:3px 6px;margin-bottom:6px}
+.scope span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.scope svg {flex:none}
 .progress {padding:12px 15px;border-left:2px solid #6082ac;background:#f6f8fb;font-size:13px;line-height:1.8;color:#3c5572}
 .progress div,.error {display:flex;align-items:center;gap:7px}
 .progress small {color:#65758a}
@@ -89,7 +91,8 @@ button {font-size:14px}
 .stream-frame {position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden}
 .stream-frame.visible-frame {visibility:visible}
 .empty-canvas {height:100%;display:grid;align-content:center;justify-items:center;gap:14px;color:#76879b;font-size:14px}
-.page-controls {gap:8px;height:38px;justify-content:center;font-size:12px;font-variant-numeric:tabular-nums;color:#506176}
+.page-controls {position:relative;width:100%;gap:8px;height:38px;justify-content:center;font-size:12px;font-variant-numeric:tabular-nums;color:#506176}
+.pick-hint {position:absolute;left:0;display:flex;align-items:center;gap:5px;color:#536880}
 body:has(.canvas-area.presenting) {overflow:hidden}
 .studio:has(.canvas-area.presenting) :is(.app-header,.chat-pane,.preview-toolbar,.filmstrip-area) {visibility:hidden}
 .canvas-area.presenting {position:fixed;inset:0;z-index:5;padding:0;container-type:normal;background:#161a20;outline:none}
@@ -132,4 +135,5 @@ body:has(.canvas-area.presenting) {overflow:hidden}
   .chat-input {padding:10px 12px}.composer textarea {min-height:47px}.home-main {min-height:calc(100dvh - 55px);padding:42px 15px 12vh}
   .home-composer textarea {min-height:90px}.examples {gap:6px}.examples button {font-size:14px}.recent {margin-top:24px}
 }
+@media(max-width:440px){.pick-hint {position:static;margin-right:auto}.page-controls:has(.pick-hint) {justify-content:flex-end}}
 @media(prefers-reduced-motion:reduce){.spin {animation:none}}

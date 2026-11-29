@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { loadAnimationCatalog } from '../animations/index.js';
+import { loadAnimationCatalog, type AnimationSpec } from '../animations/index.js';
 import { checkRenderedDeck, type CheckError } from '../check/index.js';
 import { buildDeck, schemaErrorsFromZod, schemaIssueToCheckError } from '../pipeline.js';
 import { parseDeckYaml, type Deck } from '../schema/index.js';
@@ -37,6 +37,7 @@ interface Options {
   background?: BackgroundChoice;
   outDir: string;
   provider?: AiProvider;
+  animations?: AnimationSpec[];
   maxIterations?: number;
   onIteration?: (iteration: LoopIteration) => void;
   onText?: (chars: number) => void;
@@ -54,13 +55,13 @@ async function screenshotInputs(paths: string[], errors: CheckError[]): Promise<
 async function runLoop(options: Options, original?: string, revision?: Revision): Promise<GenerationResult> {
   const outDir = resolve(options.outDir);
   await mkdir(outDir, { recursive: true });
-  const animations = await loadAnimationCatalog(process.cwd());
+  const animations = options.animations ?? await loadAnimationCatalog();
   const provider = options.provider ?? createAiProvider();
   const edit = revision && prepareEdit(revision, options.overview);
   let background = planBackground(options.background, options.overview, edit, original);
-  // The provider receives slide content. Existing artwork stays with its source version.
+  // Include the source artwork only while revising the background itself.
   const contentEdit = edit && { ...edit, base: { ...edit.base } };
-  if (contentEdit) delete contentEdit.base.background;
+  if (contentEdit && background.kind !== 'ai') delete contentEdit.base.background;
   const iterations: LoopIteration[] = [];
   const deckPath = join(outDir, 'deck.yaml');
   let yaml = original ?? '';
@@ -82,10 +83,13 @@ async function runLoop(options: Options, original?: string, revision?: Revision)
         }) : undefined;
       let prompt: string;
       if (contentEdit && revision && (iteration === 1 || scoped)) {
-        prompt = revisionPrompt(contentEdit, contentYaml(revision.yaml), background);
+        prompt = revisionPrompt(contentEdit, background.kind === 'ai' ? revision.yaml : contentYaml(revision.yaml), background);
         if (iteration > 1) prompt += `\n前回の出力:\n${lastReply}\n同じ対象範囲で検証エラーを直してください:\n${JSON.stringify(errors)}`;
       } else if (iteration > 1) {
         prompt = fixPrompt({ overview: options.overview, currentYaml: contentYaml(yaml), background, animations, errors });
+        if (edit?.base.background && background.kind === 'ai') {
+          prompt += `\n修正元の背景: ${JSON.stringify(edit.base.background)}`;
+        }
       } else prompt = generationPrompt(options.overview, animations, background);
       let chars = 0;
       let reportedAt = 0;
@@ -121,7 +125,7 @@ async function runLoop(options: Options, original?: string, revision?: Revision)
       await mkdir(directory, { recursive: true });
       const candidatePath = join(directory, 'deck.yaml');
       await writeFile(candidatePath, yaml);
-      const build = await buildDeck(candidatePath, directory);
+      const build = await buildDeck(candidatePath, directory, animations);
       htmlPath = build.htmlPath;
       options.onPhase?.('check', iteration);
       const check = await checkRenderedDeck(htmlPath, { screenshotsDir: join(directory, 'screenshots') });

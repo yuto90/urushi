@@ -55,6 +55,7 @@ export function createChartPlayer(slides: HTMLElement[], animator: typeof gsap |
     if (!showingPrint && graph.parentElement !== target.host) target.host.append(graph);
     const items = Array.from(graph.querySelectorAll<HTMLElement | SVGGElement>('.chart-bar, .flow-node'));
     const headline = graph.querySelector<HTMLElement>('.chart-headline')!;
+    const headlineText = headline.querySelector('span')!;
     const detail = graph.querySelector<SVGGElement>('.chart-detail');
     const card = graph.querySelector<SVGGElement>('.chart-breakdown');
     const leader = graph.querySelector<SVGPathElement>('.chart-leader');
@@ -63,7 +64,7 @@ export function createChartPlayer(slides: HTMLElement[], animator: typeof gsap |
       !state.highlight?.length || state.highlight.includes(item.dataset.label!) ? 1 : 0.28;
     function settle(state: State) {
       items.forEach((item) => { item.style.opacity = String(opacity(state, item)); });
-      headline.textContent = state.headline;
+      headlineText.textContent = state.headline;
       headline.style.opacity = '1';
       note.textContent = state.annotation ?? '';
       note.style.opacity = state.annotation ? '1' : '0';
@@ -83,7 +84,7 @@ export function createChartPlayer(slides: HTMLElement[], animator: typeof gsap |
     for (const item of items) timeline.to(item, { opacity: opacity(end, item), duration: timing.emphasisDuration }, 0);
     if (start.headline !== end.headline) {
       timeline.to(headline, { opacity: 0, duration: 0.18 }, timing.headlineDelay)
-        .call(() => { headline.textContent = end.headline; })
+        .call(() => { headlineText.textContent = end.headline; })
         .to(headline, { opacity: 1, duration: 0.28 });
     }
     const revealAt = timing.emphasisDuration;

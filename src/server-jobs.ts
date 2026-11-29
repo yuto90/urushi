@@ -13,7 +13,8 @@ import { backgroundPaint } from './render/background.js';
 import { backgroundKey } from './schema/background.js';
 import { renderSlide } from './render/html.js';
 import type { BackgroundChoice } from './backgrounds.js';
-import { builtInAnimations } from './animations/index.js';
+import { slideElements } from './slide-elements.js';
+import { builtInAnimations, loadAnimationCatalog, type AnimationSpec } from './animations/index.js';
 import type { Deck } from './schema/index.js';
 
 export interface Job {
@@ -28,6 +29,7 @@ export interface Job {
   events: JobEvent[];
   subscribers: Set<ServerResponse>;
   snapshots: Deck[];
+  animations: AnimationSpec[];
   deck?: Deck;
   result?: GenerationResult;
   error?: string;
@@ -38,14 +40,14 @@ export const jobs = new Map<string, Job>();
 export function newJob(overview: string, provider: ProviderName, owner?: string) {
   const id = randomUUID();
   const job: Job = { id, overview, provider, owner, status: 'running', createdAt: new Date().toISOString(),
-    outDir: resolve('out', 'web', id), iterations: [], events: [], subscribers: new Set(), snapshots: [] };
+    outDir: resolve('out', 'web', id), iterations: [], events: [], subscribers: new Set(), snapshots: [], animations: builtInAnimations };
   jobs.set(id, job);
   return job;
 }
 
 export function previewInfo(id: string, deck: Deck, snapshot?: number): Preview {
   return { id, title: deck.meta.title, snapshot, slides: deck.slides.map((slide, i) =>
-    ({ name: slide.title ?? `${i + 1}枚目`, interval: canReplay(deck, i) })) };
+    ({ name: slide.title ?? `${i + 1}枚目`, interval: canReplay(deck, i), elements: snapshot ? undefined : slideElements(slide) })) };
 }
 
 function packet(event: JobEvent, id: number) { return `id: ${id}\ndata: ${JSON.stringify(event)}\n\n`; }
@@ -68,11 +70,13 @@ export function subscribe(job: Job, response: ServerResponse, after: number) {
   response.on('close', () => { clearInterval(heartbeat); job.subscribers.delete(response); });
 }
 
-export async function runGenerationJob(job: Job, revision?: Revision, animations = builtInAnimations, background?: BackgroundChoice) {
+export async function runGenerationJob(job: Job, revision?: Revision, background?: BackgroundChoice) {
   try {
+    const animations = await loadAnimationCatalog();
+    job.animations = animations;
     let previousIteration = 0;
     const options: Parameters<typeof generateWithFixLoop>[0] = {
-      background, overview: job.overview, provider: job.owner ? new VertexGeminiProvider('gemini-4-neon') : createAiProvider(job.provider), outDir: job.outDir,
+      background, animations, overview: job.overview, provider: job.owner ? new VertexGeminiProvider('gemini-4-neon') : createAiProvider(job.provider), outDir: job.outDir,
       onIteration: (item) => job.iterations.push(item),
       onPhase: (phase, iteration) => publish(job, { type: 'phase', phase, iteration }),
       onText: (chars) => publish(job, { type: 'text', chars }),
@@ -115,6 +119,7 @@ export async function openYaml(yaml: string, provider: ProviderName, owner?: str
     await writeFile(deckPath, yaml);
     const build = await buildDeck(deckPath, job.outDir);
     job.deck = build.deck;
+    job.animations = build.animations;
     job.result = { provider: 'manual', model: 'yaml', outDir: job.outDir, deckPath, htmlPath: build.htmlPath,
       ok: !build.semanticErrors.length, iterations: [], finalErrors: build.semanticErrors };
     job.status = 'done';

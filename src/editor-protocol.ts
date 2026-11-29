@@ -1,6 +1,7 @@
 import type { PresetId } from './backgrounds.js';
+import type { SlideElement } from './slide-elements.js';
 
-export interface SlideInfo { name: string; interval: boolean }
+export interface SlideInfo { name: string; interval: boolean; elements?: SlideElement[] }
 export interface Preview {
   id: string;
   snapshot?: number;

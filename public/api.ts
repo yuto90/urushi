@@ -22,8 +22,9 @@ export async function request<T>(path: string, body?: unknown): Promise<T> {
   return (await checked(res)).json() as Promise<T>;
 }
 
-export function asset(preview: Preview, action: 'html' | 'thumb', slide?: number) {
-  const url = new URL(`/api/jobs/${preview.id}/${action}`, location.origin);
+export function asset(preview: Preview, action: 'preview' | 'html' | 'thumb', slide?: number) {
+  const url = new URL(`/api/jobs/${preview.id}/${action === 'preview' ? 'html' : action}`, location.origin);
+  if (action === 'preview') url.searchParams.set('editor', '1');
   if (preview.snapshot) url.searchParams.set('snapshot', String(preview.snapshot));
   if (slide !== undefined) url.searchParams.set('slide', String(slide));
   return url.href;

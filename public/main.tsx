@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDownToLine, ArrowRight, BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, Download, FileText, FolderClock, History, Layers2, LoaderCircle, MessageSquare, Plus, RotateCcw, Upload } from 'lucide-react';
 import { ApiError, download, downloadArtifact, generate, request, type CompletedGeneration, type Preview, type Provider } from './api';
@@ -18,10 +18,33 @@ const emptyOutline: { text: string; background: BackgroundChoice } = { text: '',
 const hosted = import.meta.env.MODE === 'pages';
 const examples = ['年間売上を3つの節目で', '新規事業の提案を5枚で', 'プロジェクトの進捗報告'];
 const phases = { yaml: 'YAML を生成', build: 'HTML をビルド', check: 'レイアウトを検証', fix: '検証結果をもとに自己修正' };
+function excerpt(value: string | number) {
+  const chars = Array.from(String(value));
+  return chars.length > 18 ? chars.slice(0, 18).join('') + '…' : String(value);
+}
+function elementField(deck: Preview | undefined, target: Extract<Target, { kind: 'element' }>) {
+  return deck?.slides[target.index]?.elements?.find((field) => field.path === target.path);
+}
 function targetLabel(target: Target, deck?: Preview) {
   if (target.kind === 'deck') return '';
+  if (target.kind === 'element') {
+    const field = elementField(deck, target);
+    return `${target.index + 1}枚目・${field?.label ?? '要素'}「${excerpt(target.value)}」`;
+  }
   if (target.kind === 'slide') return `対象：${target.index + 1}枚目`;
   return `対象：${deck?.slides[target.index - 1]?.name} → ${deck?.slides[target.index]?.name}の切り替え`;
+}
+
+function revisionSummary(target: Target, result: Preview) {
+  switch (target.kind) {
+    case 'element': {
+      const field = elementField(result, target);
+      return field ? `${field.label}を「${excerpt(field.value)}」に修正しました。` : '選択した要素を修正しました。';
+    }
+    case 'slide': return `${target.index + 1}枚目を修正しました。`;
+    case 'transition': return '指定した区間の動きを修正しました。';
+    case 'deck': return '資料全体を修正しました。';
+  }
 }
 
 function App() {
@@ -97,6 +120,14 @@ function App() {
     else drafts.current.delete(key);
   }, [project, version, draft]);
 
+  // A written instruction belongs to its version and element while the user inspects other slides.
+  const setTarget = useCallback((target: Target) => setDraft(current => ({ ...current, target })), []);
+  const hasDraft = text.length > 0;
+  const showingBefore = playback?.before === true;
+  useLayoutEffect(() => {
+    if (!busy && !hasDraft && target.kind === 'element' && (target.index !== index || showingBefore)) setTarget(entire);
+  }, [busy, hasDraft, target, index, showingBefore, setTarget]);
+
   async function perform(work: () => Promise<void>) {
     if (locked.current) return;
     locked.current = true; setBusy(true); setError(''); setAttempt(undefined);
@@ -163,6 +194,10 @@ function App() {
     const instruction = text.trim();
     if (!instruction) return;
     if (hosted && !expires) { login(text, outline.background); return; }
+    if (target.kind === 'element' && (playback?.source !== deck || playback?.before ||
+        elementField(deck, target)?.value !== target.value)) {
+      setError('編集中の版のプレビューで修正対象を確認してください'); return;
+    }
     void perform(async () => {
       if (!hosted && project) await storage.checkVersion(project);
       const next = (project?.versions.length ?? 0) + 1;
@@ -193,7 +228,7 @@ function App() {
           }
         }, previous?.key === key ? previous.result : undefined);
         const reply: Message = { role: 'assistant', version: next, text: project
-          ? `${target.kind === 'transition' ? '指定した区間の動き' : target.kind === 'slide' ? (target.index + 1) + '枚目' : '資料全体'}を修正しました。`
+          ? revisionSummary(target, result.preview)
           : `${result.preview.slides.length}枚の資料を作成しました。` };
         const doc: Project = {
           format: 1, id: project?.id ?? crypto.randomUUID(), title: result.preview.title, updatedAt: new Date().toISOString(),
@@ -205,7 +240,13 @@ function App() {
         cache.current.set(doc.id + ':' + next, result.preview);
         if (project) drafts.current.delete(project.id + ':' + version);
         else setOutline(emptyOutline);
-        remember(doc); setVersion(next); setAttempt(undefined); setDraft(current => current === cleared ? emptyDraft : current);
+        remember(doc); setVersion(next); setAttempt(undefined);
+        setDraft(current => {
+          if (current === cleared) return emptyDraft;
+          // A follow-up typed during this change still refers to the same field in its child version.
+          const field = target.kind === 'element' && current.target === target && elementField(result.preview, target);
+          return field ? { ...current, target: { ...target, value: field.value } } : current;
+        });
         show(result.preview, target.kind === 'deck' ? (project ? index : 0) : target.index);
       } catch (err) {
         setDraft(current => current === cleared ? draft : current);
@@ -250,12 +291,15 @@ function App() {
       try {
         const filename = `${deck.title}-v${version}.${format}`;
         const media = await mediaFor(project, version, source => downloadArtifact(source, format, filename));
-        if (media.id !== deck.id) setDeck(media);
+        if (media.id !== deck.id) {
+          setDeck(media);
+          setPlayback(current => current?.source === deck ? { ...current, source: media, index, mode: 'seek' } : current);
+        }
       } finally { setExporting(''); }
     });
   }
   function edit(scope: Target) {
-    setDraft(current => ({ ...current, target: scope })); document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus();
+    setTarget(scope); document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus();
   }
   function setText(text: string) {
     if (!project) setOutline(current => ({ ...current, text }));
@@ -316,7 +360,7 @@ function App() {
         </div>
         <div className="chat-input"><span className="scope-label">{target.kind === 'deck' ? '修正対象　資料全体' : '修正対象を指定中'}</span>{composer}</div>
       </section>
-      <PreviewPane deck={deck} partials={partials.current} backgroundPaint={partialPaint.current} playback={playback} index={index} onSlide={setIndex} edit={edit} busy={busy} comparison={comparison} compare={compare}
+      <PreviewPane deck={deck} partials={partials.current} backgroundPaint={partialPaint.current} playback={playback} index={index} onSlide={setIndex} edit={edit} target={target} onPick={setTarget} busy={busy} comparison={comparison} compare={compare}
         select={(at, mode = 'seek') => { if (deck) { setIndex(at); setPlayback({ source: deck, index: at, mode }); } }}/>
     </main>}
   </div>;

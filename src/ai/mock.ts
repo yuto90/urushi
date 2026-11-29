@@ -119,6 +119,19 @@ function fixMockYaml(currentYaml: string, errorsJson: string): string {
 }
 
 function mockEdit({ base, target, instruction }: EditRequest, editingBackground: boolean) {
+  if (target.kind === 'element') {
+    const requested = instruction.match(/[「『](.+?)[」』]/u)?.[1];
+    if (typeof target.value === 'number') {
+      const normalized = instruction.normalize('NFKC').replace(/\d+枚目/g, '').replace(/\s*\/\s*100\b/g, '');
+      const destination = normalized.split(/から|→|->|\bto\b/i).at(-1) ?? normalized;
+      const quoted = destination.match(/[「『]\s*(-?\d+(?:\.\d+)?)\s*(?:点)?[」』]/);
+      const value = Number(quoted?.[1] ?? destination.match(/-?\d+(?:\.\d+)?/)?.[0] ?? target.value);
+      return stringify({ value });
+    }
+    const chars = Array.from(target.value);
+    const shortened = chars.slice(0, Math.max(1, Math.ceil(chars.length / 2))).join('');
+    return stringify({ value: requested ?? (/短く|簡潔|要約/.test(instruction) ? shortened : instruction.slice(0, 20)) });
+  }
   const copy = structuredClone(base);
   const text = (instruction.match(/[「『](.+?)[」』]/)?.[1] ?? instruction).slice(0, 26);
   if (target.kind === 'transition') {
