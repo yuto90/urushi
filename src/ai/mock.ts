@@ -1,3 +1,4 @@
+import { findSlideElement } from '../slide-elements.js';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { requestsArt } from './background.js';
@@ -120,6 +121,41 @@ function fixMockYaml(currentYaml: string, errorsJson: string): string {
 
 function mockEdit({ base, target, instruction }: EditRequest, editingBackground: boolean) {
   if (target.kind === 'element') {
+    const field = findSlideElement(base.slides[target.index], target, base.charts);
+    if (field?.group) {
+      const value = JSON.parse(String(field.value));
+      const quotes = Array.from(instruction.matchAll(/[「『](.+?)[」』]/gu), match => match[1]);
+      if (field.group === 'chart') {
+        const series = value.bars ?? value.nodes;
+        if (value.bars && /(?:降順|大きい順|多い順)/.test(instruction)) {
+          value.bars.sort((a: { value: number }, b: { value: number }) => b.value - a.value);
+        } else if (value.bars && /(?:昇順|小さい順|少ない順)/.test(instruction)) {
+          value.bars.sort((a: { value: number }, b: { value: number }) => a.value - b.value);
+        } else if (/単位/.test(instruction) && quotes[0] && value.bars) value.unit = quotes[0];
+        else if (/逆順|逆に/.test(instruction)) series.reverse();
+        else if (value.bars && /(?:最大|一番大き|最も多)/.test(instruction) && /強調|目立/.test(instruction)) {
+          const peak = Math.max(...value.bars.map((bar: { value: number }) => bar.value));
+          value.presentation.highlight = value.bars.filter((bar: { value: number }) => bar.value === peak)
+            .map((bar: { label: string }) => bar.label);
+        } else if (/内訳/.test(instruction)) value.presentation.showBreakdown = !/隠|非表示/.test(instruction);
+        else throw new Error('Mock で試せるグラフ操作は並べ替え・強調・単位・内訳表示です');
+      } else {
+        const count = instruction.normalize('NFKC').match(/(\d+(?:\.\d+)?)\s*件/u);
+        const bar = instruction.normalize('NFKC').match(/(\d+(?:\.\d+)?)\s*%/u);
+        const metricEdit = ('count[0]' in value && count) || ('bar[0]' in value && bar);
+        const emphasisEdit = target.path.startsWith('html.card[') && /強調/.test(instruction);
+        if ('count[0]' in value && count) value['count[0]'] = Number(count[1]);
+        if ('bar[0]' in value && bar) value['bar[0]'] = Number(bar[1]);
+        if (emphasisEdit) value.emphasis = !/強調を(?:解除|外)/.test(instruction);
+        const keys = Object.keys(value).filter(key => typeof value[key] === 'string');
+        keys.forEach((key, i) => {
+          if (quotes[i]) value[key] = quotes[i];
+          else if (!quotes.length && !metricEdit && !emphasisEdit && /短く|簡潔|要約/.test(instruction)) value[key] = Array.from(value[key] as string)
+            .slice(0, Math.max(1, Math.ceil(Array.from(value[key] as string).length / 2))).join('');
+        });
+      }
+      return stringify({ value });
+    }
     const requested = instruction.match(/[「『](.+?)[」』]/u)?.[1];
     if (typeof target.value === 'number') {
       const normalized = instruction.normalize('NFKC').replace(/\d+枚目/g, '').replace(/\s*\/\s*100\b/g, '');

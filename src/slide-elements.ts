@@ -1,9 +1,12 @@
-import type { Slide } from './schema/index.js';
+import { slideGroups } from './slide-groups.js';
+import { customTextElements } from './custom-text-elements.js';
+import { chartElements } from './chart-elements.js';
+import type { Chart, Slide } from './schema/index.js';
 
 /** A visible value owned by one slide. Paths match the template's data-check-path. */
-export interface SlideElement { path: string; label: string; value: string | number }
+export interface SlideElement { path: string; label: string; value: string | number; group?: 'card' | 'chart' }
 
-export function slideElements(slide: Slide): SlideElement[] {
+export function slideElements(slide: Slide, charts?: Chart[]): SlideElement[] {
   const entries: SlideElement[] = [];
   function add(path: string, label: string, value: SlideElement['value'] | undefined) {
     if (value !== undefined) entries.push({ path, label, value });
@@ -46,14 +49,20 @@ export function slideElements(slide: Slide): SlideElement[] {
       });
       add('takeaway', 'まとめ', slide.takeaway);
       break;
-    case 'chart':
+    case 'custom':
+      entries.push(...customTextElements(slide.html));
+      break;
+    case 'chart': {
       add('headline', '見出し', slide.headline);
       add('annotation', '注釈', slide.annotation);
+      const chart = charts?.find(c => c.id === slide.chartId);
+      if (chart) entries.push(...chartElements(slide, chart));
       break;
+    }
   }
-  return entries;
+  return [...entries, ...slideGroups(slide, charts)];
 }
 
-export function findSlideElement(slide: Slide, target: Pick<SlideElement, 'path' | 'value'>) {
-  return slideElements(slide).find((entry) => entry.path === target.path && entry.value === target.value);
+export function findSlideElement(slide: Slide, target: Pick<SlideElement, 'path' | 'value'>, charts?: Chart[]) {
+  return slideElements(slide, charts).find((entry) => entry.path === target.path && entry.value === target.value);
 }

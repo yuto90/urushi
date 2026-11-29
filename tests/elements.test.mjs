@@ -58,10 +58,11 @@ test('editable fields match the rendered template paths across the example decks
     const deck = parse(await readFile(`examples/${name}.yaml`, 'utf8'));
     const preview = previewInfo('example', deck);
     for (const [i, slide] of deck.slides.entries()) {
-      const paths = [...renderSlide(deck, slide, i).matchAll(/data-check-path="([^"]+)"/g)].map((m) => m[1]);
+      const html = renderSlide(deck, slide, i, undefined, true);
+      const paths = [...html.matchAll(/(?:data-check-path|data-urushi-custom-text)="([^"]+)"/g)].map((m) => m[1]);
       // The shared chart contains the annotation node even on milestones without a note.
       const visible = paths.filter((path) => path !== 'annotation' || slide.annotation !== undefined);
-      assert.deepEqual(preview.slides[i].elements.map((e) => e.path).sort(), visible.sort(), slide.type);
+      assert.deepEqual(preview.slides[i].elements.filter(e => !e.group).map((e) => e.path).sort(), visible.sort(), slide.type);
     }
   }
   const deck = { meta: { title: '比較' }, slides: [{ type: 'comparison', title: '比較',
@@ -73,7 +74,7 @@ test('editable fields match the rendered template paths across the example decks
   deck.slides[0].right.score = 95;
   assert.deepEqual(changed, deck);
   const custom = { meta: { title: '既存の資料' }, slides: [{ type: 'custom', html: '<p>本文</p>' }] };
-  assert.deepEqual(previewInfo('example', custom).slides[0].elements, []);
+  assert.deepEqual(previewInfo('example', custom).slides[0].elements.map(field => field.value), ['本文']);
 });
 
 test('editing a custom slide title or a chart annotation preserves the authored HTML and shared artwork', async () => {

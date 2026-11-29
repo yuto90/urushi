@@ -1,5 +1,6 @@
+import { validChartEdits } from '../chart-elements.js';
 import { backgroundSchema } from './background.js';
-import { chartLabels, chartSchema, chartState } from './chart.js';
+import { chartLabels, chartSchema, chartState, validChartReferences } from './chart.js';
 import { z } from 'zod';
 import { parse as parseYaml } from 'yaml';
 
@@ -104,17 +105,21 @@ export const deckSchema = z.object({
 }).superRefine((deck, ctx) => {
   const charts = new Map(deck.charts?.map((chart) => [chart.id, chart]));
   deck.charts?.forEach((chart, index) => {
-    const names = chartLabels(chart);
-    const labels = new Set(names);
-    if (charts.get(chart.id) !== chart || labels.size !== names.length ||
-        (chart.kind !== 'flow' && chart.breakdown && !labels.has(chart.breakdown.bar))) {
+    if (charts.get(chart.id) !== chart || !validChartReferences(chart)) {
       ctx.addIssue({ code: 'custom', path: ['charts', index], message: 'グラフID・棒の名前は一意にし、内訳には存在する棒を指定してください' });
     }
   });
   deck.slides.forEach((slide, index) => {
     if (slide.type !== 'chart') return;
-    const chart = charts.get(slide.chartId);
-    if (!chart || (slide.showBreakdown && (chart.kind === 'flow' || !chart.breakdown)) ||
+    const shared = charts.get(slide.chartId);
+    const chart = slide.chartData ?? shared;
+    if (slide.chartData && (slide.chartData.id !== slide.chartId || !validChartReferences(slide.chartData))) {
+      ctx.addIssue({ code: 'custom', path: ['slides', index, 'chartData'], message: 'このスライドのグラフID・項目名・内訳を確認してください' });
+    }
+    if (chart && slide.chartEdits && !validChartEdits(chart, slide.chartEdits)) {
+      ctx.addIssue({ code: 'custom', path: ['slides', index, 'chartEdits'], message: 'グラフの編集対象と値を確認してください' });
+    }
+    if (!shared || !chart || (slide.showBreakdown && (chart.kind === 'flow' || !chart.breakdown)) ||
         slide.highlight?.some((label) => !chartLabels(chart).includes(label))) {
       ctx.addIssue({ code: 'custom', path: ['slides', index, 'chartId'], message: 'グラフ・強調する棒・内訳の参照を確認してください' });
     }
