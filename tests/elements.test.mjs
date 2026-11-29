@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { createEditorServer } from '../dist/server.js';
 import { parse, stringify } from 'yaml';
+import { parseFragment } from 'parse5';
 import { applyReply, prepareEdit, targetSchema } from '../dist/ai/revision.js';
 import { renderSlide } from '../dist/render/html.js';
 import { previewInfo } from '../dist/server-jobs.js';
@@ -74,7 +75,68 @@ test('editable fields match the rendered template paths across the example decks
   deck.slides[0].right.score = 95;
   assert.deepEqual(changed, deck);
   const custom = { meta: { title: '既存の資料' }, slides: [{ type: 'custom', html: '<p>本文</p>' }] };
-  assert.deepEqual(previewInfo('example', custom).slides[0].elements.map(field => field.value), ['本文']);
+  assert.deepEqual(previewInfo('example', custom).slides[0].elements.filter(field => !field.group).map(field => field.value), ['本文']);
+});
+
+function markedAncestors(node, child, groups = []) {
+  if (node.attrs?.some(attr => attr.name === 'data-check-path' && attr.value === child)) return groups;
+  const group = node.attrs?.find(attr => attr.name === 'data-urushi-group')?.value;
+  for (const descendant of node.childNodes ?? []) {
+    const found = markedAncestors(descendant, child, group ? [...groups, group] : groups);
+    if (found) return found;
+  }
+}
+
+test('template sections contain the marked descendants and replace only their source fields', () => {
+  const panel = { label: '候補', points: ['特徴'] };
+  const cases = [
+    [{ ...slide, takeaway: '残す' }, 'section.items', 'items[1].title', 'card.items[1]',
+      { items: [item, { title: '新案' }] }],
+    [{ type: 'process', title: '工程', steps: [item, item], outcome: '残す' },
+      'section.steps', 'steps[0].title', 'card.steps[0]', { steps: [{ title: '着手' }, item] }],
+    [{ type: 'comparison', title: '比較', left: panel, right: panel, verdict: '残す' },
+      'section.comparison', 'left.label', 'card.left', { left: { ...panel, label: '改訂案' }, right: panel }],
+    [{ type: 'causal', title: '因果', cause: '原因', mechanism: ['過程'], effect: '結果', implication: '残す' },
+      'section.causal', 'effect', 'card.effect', { cause: '起点', mechanism: ['過程'], effect: '結果' }],
+    [{ type: 'conclusion', title: '結論', conclusion: '提案', evidence: ['根拠'], callToAction: '検討する' },
+      'section.conclusion', 'evidence[0]', undefined, { conclusion: '決定', evidence: ['根拠'] }],
+  ];
+  for (const [original, path, child, card, next] of cases) {
+    const source = { meta: { title: '例' }, slides: [original, original] };
+    const fields = previewInfo('example', source).slides[1].elements;
+    const field = fields.find(el => el.path === path);
+    assert.equal(field.group, 'section');
+    const revision = { yaml: stringify(source), target: { kind: 'element', index: 1, path, value: field.value } };
+    const markup = parseFragment(renderSlide(source, original, 1, undefined, true));
+    assert.deepEqual(markedAncestors(markup, child), card ? [path, card] : [path]);
+    prepareEdit(revision, '修正');
+    const changed = parse(applyReply(revision, stringify({ value: next })));
+    const expected = { ...original };
+    for (const key of Object.keys(JSON.parse(field.value))) delete expected[key];
+    assert.deepEqual(changed.slides, [original, { ...expected, ...next }]);
+    const stale = { ...revision, yaml: stringify(changed) };
+    assert.throws(() => prepareEdit(stale, '修正'));
+    assert.throws(() => applyReply(stale, stringify({ value: next })));
+    assert.throws(() => applyReply(revision, stringify({ value: { ...next, notes: '別の範囲' } })));
+    assert.throws(() => applyReply(revision, stringify({ value: JSON.parse(field.value) })));
+  }
+});
+
+test('a chart plot revision preserves presentation, shared data and other milestones', async () => {
+  const source = parse(await readFile('examples/annual-sales.yaml', 'utf8'));
+  const index = 2;
+  const before = source.slides[index];
+  const field = previewInfo('example', source).slides[index].elements.find(el => el.path === 'section.chartPlot');
+  const markup = parseFragment(renderSlide(source, before, index, undefined, true));
+  assert.deepEqual(markedAncestors(markup, 'chart.bars[0].value'), ['chart', 'section.chartPlot']);
+  assert.deepEqual(markedAncestors(markup, 'headline'), ['chart']);
+  const plot = JSON.parse(field.value);
+  const revision = { yaml: stringify(source), target: { kind: 'element', index, path: field.path, value: field.value } };
+  const next = { ...plot, bars: [...plot.bars].reverse() };
+  const changed = parse(applyReply(revision, stringify({ value: next })));
+  assert.deepEqual(changed, { ...source, slides: [...source.slides.slice(0, index), { ...before, chartData: next }] });
+  assert.throws(() => prepareEdit({ ...revision, yaml: stringify(changed) }, '修正'));
+  assert.throws(() => applyReply(revision, stringify({ value: { ...next, presentation: { headline: '別の範囲' } } })));
 });
 
 test('editing a custom slide title or a chart annotation preserves the authored HTML and shared artwork', async () => {

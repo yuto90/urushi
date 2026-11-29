@@ -1,22 +1,16 @@
 import { defaultTreeAdapter as tree, html, parseFragment, serialize, type DefaultTreeAdapterTypes as Nodes } from 'parse5';
 import type { SlideElement } from './slide-elements.js';
+import { htmlTextContainers, layerMarker, layersIn, visibleContent } from './custom-html-layers.js';
+export { customLayerContent, customLayerGroups, replaceCustomLayer } from './custom-html-layers.js';
 
 const marker = 'data-urushi-custom-text';
 const groupMarker = 'data-urushi-group';
-const textContainers = new Set(('address article aside b bdi bdo blockquote caption cite code dd del details dfn div dl dt em ' +
-  'figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup i ins kbd li main mark ol p pre q rp rt ruby s samp section ' +
-  'small span strong sub sup table tbody td tfoot th thead time tr u ul var').split(' '));
 const svgContainers = new Set(['svg', 'g', 'text', 'tspan', 'textPath', 'foreignObject']);
 const svgText = new Set(['text', 'tspan', 'textPath']);
 
 function textContainer(node: Nodes.Element) {
-  const allowed = node.namespaceURI === html.NS.SVG ? svgContainers : textContainers;
-  if (!allowed.has(node.tagName)) return false;
-  const attrs = new Map(node.attrs.map(({ name, value }) => [name, value]));
-  if (attrs.has('hidden') || attrs.has('inert') || attrs.has('tabindex') || attrs.has('contenteditable') ||
-      attrs.get('aria-hidden')?.trim().toLowerCase() === 'true' || node.tagName === 'details' && !attrs.has('open')) return false;
-  if (/^(?:button|checkbox|combobox|link|listbox|menuitem\w*|option|radio|scrollbar|searchbox|slider|spinbutton|switch|tab|textbox|treeitem)$/i.test(attrs.get('role') ?? '')) return false;
-  return !/(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|content-visibility\s*:\s*hidden)\s*(?:!\s*important\s*)?(?:;|$)/i.test(attrs.get('style') ?? '');
+  const allowed = node.namespaceURI === html.NS.SVG ? svgContainers : htmlTextContainers;
+  return allowed.has(node.tagName) && visibleContent(node);
 }
 
 interface TextRun {
@@ -73,7 +67,7 @@ function inspect(source: string, editor = false) {
     for (const node of parent.childNodes) {
       if (tree.isElementNode(node)) {
         // Only markers generated for this render may participate in the editor picker.
-        if (editor) node.attrs = node.attrs.filter(attr => attr.name !== marker && attr.name !== groupMarker);
+        if (editor) node.attrs = node.attrs.filter(attr => attr.name !== marker && attr.name !== groupMarker && attr.name !== layerMarker);
         const descend = allowed && textContainer(node);
         const classes = attribute(node, 'class')?.split(/\s+/) ?? [];
         let owner = card;
@@ -121,12 +115,17 @@ export function customCardGroups(source: string) {
   return inspect(source).groups.map(({ field }) => field);
 }
 
+// On block-level layers the text and the surrounding padding are separate click targets.
+const blockTextLayers = new Set('address article aside blockquote dd div dt figcaption figure footer h1 h2 h3 h4 h5 h6 header li main nav p pre section td th'.split(' '));
+
 export function annotateCustomText(source: string): string {
   const { fragment, runs, groups } = inspect(source, true);
+  const layers = layersIn(fragment, source);
+  for (const { node, field } of layers) node.attrs.push({ name: layerMarker, value: field.path });
   for (const { node, field } of groups) node.attrs.push({ name: groupMarker, value: field.path });
   for (const { node, parent, field } of runs) {
     const attr = { name: marker, value: field.path };
-    if (tree.isElementNode(parent) && parent.childNodes.length === 1) {
+    if (tree.isElementNode(parent) && parent.childNodes.length === 1 && !blockTextLayers.has(parent.tagName)) {
       parent.attrs.push(attr);
     } else {
       const svg = tree.isElementNode(parent) && parent.namespaceURI === html.NS.SVG;

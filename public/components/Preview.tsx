@@ -6,12 +6,13 @@ import type { Target } from '../storage';
 import { Button } from './ui/button';
 
 export interface Playback { source: Preview; index: number; mode: 'seek' | 'replay' | 'advance'; before?: boolean }
-type ElementTarget = Extract<Target, { kind: 'element' }>;
+type PickTarget = Extract<Target, { kind: 'element' | 'slide' }>;
+interface Ancestors { elements: SlideElement[]; selected: string; paths: string[] }
 
-function DeckFrame({ playback, src, frame, onSlide, index, elements, selected, onPick, rememberParent }: {
+function DeckFrame({ playback, src, frame, onSlide, index, elements, selected, onPick, rememberAncestors }: {
   playback: Playback; src: string; frame: RefObject<HTMLIFrameElement | null>; onSlide(index: number): void;
-  index: number; elements?: SlideElement[]; selected?: string; onPick(target: ElementTarget): void;
-  rememberParent(link?: { field: string; group: string }): void;
+  index: number; elements?: SlideElement[]; selected?: string; onPick(target: PickTarget): void;
+  rememberAncestors(ancestors: Ancestors): void;
 }) {
   const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(false);
@@ -47,8 +48,16 @@ function DeckFrame({ playback, src, frame, onSlide, index, elements, selected, o
     // disconnect it when its page, playback source or editing state changes.
     const channel = new MessageChannel();
     channel.port1.onmessage = ({ data }) => {
-      if (document.fullscreenElement) return;
-      const field = elements?.find((el) => el.path === data?.path);
+      if (document.fullscreenElement || !elements) return;
+      if (data?.kind === 'slide') {
+        onPick({ kind: 'slide', index });
+        return;
+      }
+      if (data?.kind === 'ancestors') {
+        if (selected && Array.isArray(data.paths)) rememberAncestors({ elements, selected, paths: data.paths });
+        return;
+      }
+      const field = elements.find((el) => el.path === data?.path);
       if (!field) return;
       if (field.group) {
         if (data.group === true) onPick({ kind: 'element', index, path: field.path, value: field.value });
@@ -57,14 +66,13 @@ function DeckFrame({ playback, src, frame, onSlide, index, elements, selected, o
       // Shared charts and animated scores may still display a previous value.
       const displayed = typeof field.value === 'number' ? String(field.path.endsWith('.score') ? Math.round(field.value) : field.value) : field.value.replace(/\r\n?/g, '\n').trim();
       if (data.text === displayed) {
-        rememberParent(data.groupPath ? { field: field.path, group: data.groupPath } : undefined);
         onPick({ kind: 'element', index, path: field.path, value: field.value });
       }
     };
-    source.postMessage({ type: 'urushi:picker', index, paths: elements?.filter(el => !el.group).map(el => el.path) ?? [],
+    source.postMessage({ type: 'urushi:picker', index, enabled: !!elements, paths: elements?.filter(el => !el.group).map(el => el.path) ?? [],
       groups: elements?.filter(el => el.group).map(el => el.path) ?? [], selected }, '*', [channel.port2]);
     return () => { channel.port1.onmessage = null; channel.port1.close(); };
-  }, [frame, loaded, playback, index, elements, selected, onPick, rememberParent]);
+  }, [frame, loaded, playback, index, elements, selected, onPick, rememberAncestors]);
   // Reveal only after the runtime has applied the requested state. An early keypress
   // can otherwise race a second seek from the iframe load event.
   return <iframe className="deck-frame" ref={frame} title="スライドプレビュー" sandbox="allow-scripts" allow="fullscreen"
@@ -74,7 +82,7 @@ function DeckFrame({ playback, src, frame, onSlide, index, elements, selected, o
 export function PreviewPane({ deck, partials, backgroundPaint, playback, index, select, onSlide, edit, target, onPick, compare, comparison, busy }: {
   deck?: Preview; partials: string[]; backgroundPaint?: string; playback?: Playback; index: number;
   select(index: number, mode?: Playback['mode']): void; onSlide(index: number): void;
-  target: Target; onPick(target: ElementTarget): void; edit(target: Target): void; compare(before: boolean): void; comparison?: { parent: number; version: number; index: number }; busy: boolean;
+  target: Target; onPick(target: PickTarget): void; edit(target: Target): void; compare(before: boolean): void; comparison?: { parent: number; version: number; index: number }; busy: boolean;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const streamFrame = useRef<HTMLIFrameElement>(null);
@@ -169,13 +177,27 @@ export function PreviewPane({ deck, partials, backgroundPaint, playback, index, 
   useLayoutEffect(sendPartial, [partial, partials, backgroundPaint, playback]);
   const slide = deck?.slides[index];
   const elements = !busy && !fullscreen && !presentation && !partial && !playback?.before && playback?.source === deck ? slide?.elements : undefined;
-  const [parentLink, rememberParent] = useState<{ field: string; group: string }>();
-  const groups = elements?.filter(field => field.group);
-  const selectedPath = target.kind === 'element' && target.index === index ? target.path : '';
-  const parentGroup = parentLink?.field === selectedPath && groups?.find(group => group.path === parentLink.group);
-  function pickGroup(path: string) {
-    const group = groups?.find(field => field.path === path);
-    if (group) onPick({ kind: 'element', index, path, value: group.value });
+  const [ancestry, rememberAncestors] = useState<Ancestors>();
+  const groups = elements?.filter(field => field.group) ?? [];
+  const selectedPath = (target.kind === 'element' || target.kind === 'slide') && target.index === index
+    ? target.kind === 'element' ? target.path : 'slide' : '';
+  const currentAncestry = ancestry?.elements === elements && ancestry?.selected === selectedPath ? ancestry : undefined;
+  const ancestorPaths = currentAncestry?.paths ?? [];
+  const ancestors = ancestorPaths.flatMap(path => groups.find(group => group.path === path) ?? []);
+  const nearest = ancestors[0];
+  const cardOrChart = ancestors.find(field => field.group === 'card' || field.group === 'chart');
+  const shortcuts = ancestors.filter(field => field === nearest || field === cardOrChart);
+  const selectedGroup = groups.some(field => field.path === selectedPath);
+  const otherGroups = groups.filter(field => !ancestorPaths.includes(field.path));
+  function pickScope(path: string) {
+    if (path === 'slide') onPick({ kind: 'slide', index });
+    else {
+      const group = groups.find(field => field.path === path);
+      if (group) onPick({ kind: 'element', index, path, value: group.value });
+    }
+  }
+  function groupOption(field: SlideElement) {
+    return <option key={field.path} value={field.path}>{field.label}</option>;
   }
   const interval = slide?.interval && index > 0 ? `${deck!.slides[index - 1].name} → ${slide.name}` : '';
   return <section className="preview-pane" aria-label="プレビュー">
@@ -188,19 +210,24 @@ export function PreviewPane({ deck, partials, backgroundPaint, playback, index, 
       <iframe className={'stream-frame' + (partial ? ' visible-frame' : '')} ref={streamFrame} title="生成途中のスライド"
         aria-hidden={!partial} tabIndex={-1} sandbox="allow-scripts" src="/api/preview-frame" onLoad={sendPartial}/>
       {src && playback ? <DeckFrame key={src} src={src} frame={frame} playback={playback} onSlide={onSlide}
-        index={index} elements={elements} rememberParent={rememberParent} selected={target.kind === 'element' && target.index === index ? target.path : undefined} onPick={onPick}/>
+        index={index} elements={elements} rememberAncestors={rememberAncestors} selected={selectedPath} onPick={onPick}/>
         : !partial && <div className="empty-canvas"><Frame size={38}/><span>最初のスライドを待っています</span></div>}
     </div>
-    {!!groups?.length && <div className="group-picker">
-      <select aria-label="カード・グラフを選択" value={groups.some(group => group.path === selectedPath) ? selectedPath : ''}
-        onChange={e => pickGroup(e.target.value)}>
-        <option value="" disabled>カード・グラフを選択</option>
-        {groups.map(field => <option key={field.path} value={field.path}>{field.label}</option>)}
+    {elements && <div className="group-picker">
+      <select aria-label="修正する範囲を選択" value={selectedGroup || selectedPath === 'slide' ? selectedPath : ''}
+        onChange={e => pickScope(e.target.value)}>
+        <option value="" disabled>修正する範囲を選択</option>
+        <optgroup label={selectedPath && selectedPath !== 'slide' ? '選択した要素を含む範囲' : 'スライド'}>
+          {ancestors.map(groupOption)}
+          <option value="slide">このスライド全体</option>
+        </optgroup>
+        {!!otherGroups.length && <optgroup label="スライド内の範囲">{otherGroups.map(groupOption)}</optgroup>}
       </select>
-      {parentGroup && <Button size="small" variant="outline" onClick={() => pickGroup(parentGroup.path)}>
-        この{parentGroup.group === 'chart' ? 'グラフ' : 'カード'}全体を選択</Button>}
+      {shortcuts.map(field => <Button key={field.path} size="small" variant="outline" title={field.label} onClick={() => pickScope(field.path)}>
+        {field.group === 'chart' ? 'このグラフ全体' : field.group === 'card' ? 'このカード全体' : field.label}を選択</Button>)}
+      {currentAncestry && !nearest && <Button size="small" variant="outline" onClick={() => pickScope('slide')}>このスライド全体を選択</Button>}
     </div>}
-    {deck && <div className="page-controls">{!!elements?.length && <span className="pick-hint"><MousePointer2 size={13}/>文字やグラフを選んで修正</span>}<Button variant="ghost" size="icon" aria-label="前の節目" disabled={!index}
+    {deck && <div className="page-controls">{!!elements?.length && <span className="pick-hint"><MousePointer2 size={13}/>クリックして修正対象を選択</span>}<Button variant="ghost" size="icon" aria-label="前の節目" disabled={!index}
       onClick={() => step(-1)}><ChevronLeft size={16}/></Button><span>{index + 1} / {deck.slides.length}</span>
       <Button variant="ghost" size="icon" aria-label="次の節目" disabled={index + 1 >= deck.slides.length}
         onClick={() => step(1)}><ChevronRight size={16}/></Button>

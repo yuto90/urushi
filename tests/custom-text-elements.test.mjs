@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseFragment, defaultTreeAdapter as tree } from 'parse5';
-import { annotateCustomText, customCardGroups, customTextElements, replaceCustomCard, replaceCustomText } from '../dist/custom-text-elements.js';
+import { annotateCustomText, customCardGroups, customLayerContent, customLayerGroups, customTextElements, replaceCustomCard, replaceCustomLayer, replaceCustomText } from '../dist/custom-text-elements.js';
 
 const marker = 'data-urushi-custom-text';
 
@@ -23,7 +23,7 @@ test('custom HTML edits address a single authored text node by path and decoded 
   const fields = customTextElements(source);
   assert.deepEqual(fields.map(({ value }) => value), ['A & B', '先頭', 'A & B', '末尾']);
   assert.deepEqual(markedText(source), [
-    ['html.text[0]', 'p', 'A & B'], ['html.text[1]', 'span', '先頭'],
+    ['html.text[0]', 'span', 'A & B'], ['html.text[1]', 'span', '先頭'],
     ['html.text[2]', 'b', 'A & B'], ['html.text[3]', 'span', '末尾'],
   ]);
   const result = replaceCustomText(source, fields[2], '<追加> & 更新');
@@ -110,4 +110,97 @@ test('numeric-only cards expose just their active authored metric attributes', (
   const [updated] = customCardGroups(changed);
   assert.equal(replaceCustomCard(changed, updated, JSON.stringify({ ...JSON.parse(updated.value), emphasis: false })),
     changed.replace('class="u-emphasis"', 'class=""'));
+});
+
+test('nested custom wrappers and graphics have compact source identities and exact editor annotations', () => {
+  const image = '<img alt="製品写真" src="data:image/png;base64,AAAA">';
+  const graphic = '<svg viewBox="0 0 10 10"><g><rect width="8" height="4"/></g></svg>';
+  const source = `<main class="grid"><section><h2>製品</h2>${image}${graphic}</section><div hidden data-urushi-layer="forged">隠す</div></main>`;
+  const groups = customLayerGroups(source);
+  const raw = groups.map(field => customLayerContent(source, field).html);
+  assert.deepEqual(raw, [source, source.match(/<section>.*<\/section>/)[0], '<h2>製品</h2>', image, graphic, '<g><rect width="8" height="4"/></g>', '<rect width="8" height="4"/>']);
+  assert.deepEqual(groups, customLayerGroups(source));
+  assert.ok(groups.every(field => field.value.length < 64));
+  const annotated = annotateCustomText(source);
+  assert.doesNotMatch(annotated, /forged/);
+  const selected = [];
+  function visit(node) {
+    const path = node.attrs?.find(attr => attr.name === 'data-urushi-layer')?.value;
+    if (path) selected.push([node.tagName, path]);
+    node.childNodes?.forEach(visit);
+  }
+  visit(parseFragment(annotated));
+  assert.deepEqual(selected, ['main', 'section', 'h2', 'img', 'svg', 'g', 'rect'].map((tag, i) => [tag, groups[i].path]));
+  assert.match(annotated, /<h2[^>]+><span data-urushi-custom-text="html.text\[0\]">製品<\/span><\/h2>/);
+  const otherVersion = source.replace('grid', 'row');
+  assert.throws(() => customLayerContent(otherVersion, groups[3]));
+});
+
+test('layer revisions splice only one verified subtree and preserve SVG namespace and neighboring source', () => {
+  const graphic = '<svg><g><rect width="8"/></g></svg>';
+  const source = `<section CLASS='grid'>\r\n${graphic}<p>右 &amp; 下</p>\r\n</section>`;
+  const target = customLayerGroups(source)[2];
+  const next = { html: '<g transform="translate(2)"><circle r="4"></circle><text>計</text></g>' };
+  const revised = replaceCustomLayer(source, target, next);
+  assert.equal(revised, source.replace('<g><rect width="8"/></g>', next.html));
+  assert.throws(() => replaceCustomLayer(revised, target, next));
+  assert.throws(() => replaceCustomLayer(source, target, customLayerContent(source, target)));
+  const [outer] = customLayerGroups(source);
+  const wrapped = replaceCustomLayer(source, outer, {html: '<section style="display:grid;gap:2em"><p>左</p><aside>右</aside></section>'});
+  assert.equal(wrapped, '<section style="display:grid;gap:2em"><p>左</p><aside>右</aside></section>');
+  assert.doesNotMatch(revised, /data-urushi-/);
+});
+
+test('replacement must remain a single inert subtree at the same DOM position', () => {
+  const source = '<section><p>選択</p><aside>保持</aside></section>';
+  const target = customLayerGroups(source)[1];
+  for (const html of ['<p>A</p><p>B</p>', '</section><p>X</p>', '<style>aside{display:none}</style>',
+    '<div><style>aside{display:none}</style></div>', '<div><script>1</script></div>', '<p onclick="x">A</p>',
+    '<iframe srcdoc="hello"></iframe>', '<div data-urushi-layer="forged"></div>', '<img src="https://example.org/i.png">',
+    '<svg><animate attributeName="href"></animate></svg>', '<p>' + 'a'.repeat(20_000) + '</p>']) {
+    assert.throws(() => replaceCustomLayer(source, target, { html }));
+  }
+  assert.throws(() => replaceCustomLayer(source, target, {html: '<div></div>', other: true}));
+  // A block under an inline formatting element within a paragraph would split the outer paragraph.
+  const paragraph = '<p><b>選択</b><i>保持</i></p>';
+  assert.throws(() => replaceCustomLayer(paragraph, customLayerGroups(paragraph)[1], {html: '<div>X</div>'}));
+});
+
+test('layer labels identify layout, content and repeated anonymous wrappers', () => {
+  const source = '<main><div style="display:grid"><div></div><div></div></div><article class="u-card"><h2>見出しの例</h2></article><section style="display:inline-flex"><svg aria-hidden="true"><circle r="5"/></svg></section></main>';
+  const labels = customLayerGroups(source).map(field => field.label);
+  assert.deepEqual(labels, ['本文全体', 'グリッド', 'コンテナ 1', 'コンテナ 2', 'カード枠・見出しの例', '見出し・見出しの例', 'フレックスコンテナ', 'SVG 図形', '円']);
+  const grid = customLayerGroups(source)[1];
+  const hidden = replaceCustomLayer(source, grid, {html: '<div style="display:none"><br></div>'});
+  assert.ok(hidden.includes('<div style="display:none"><br></div>'));
+});
+
+test('closed disclosures and authored links retain interaction during a scoped layout revision', () => {
+  const body = "<details><summary>内訳</summary><p>金額</p></details><a href='https://example.org/report'>月報</a>";
+  const source = '<section style="display:grid">' + body + '</section>';
+  const groups = customLayerGroups(source);
+  assert.deepEqual(groups.map(group => customLayerContent(source, group).html.split(/[ >]/)[0]), ['<section', '<details', '<summary', '<a']);
+  const result = replaceCustomLayer(source, groups[0], {html: source.replace('display:grid', 'display:grid;gap:20px')});
+  assert.equal(result, source.replace('display:grid', 'display:grid;gap:20px'));
+  assert.throws(() => replaceCustomLayer(source, groups[0], {html: source.replace('example.org', 'new.example')}));
+  assert.throws(() => replaceCustomLayer(source, groups[0], {html: source.replace('</section>', "<a href='https://example.org/report'>外部</a></section>")}));
+  assert.throws(() => replaceCustomLayer(source, groups[3], {html: '<a href="https://example.org/report" ping="https://example.org/track">報告書</a>'}));
+  assert.match(replaceCustomLayer(source, groups[3], {html: '<a href="https://example.org/report">報告書</a>'}), /報告書<\/a>/);
+});
+
+test('root-only presentation edits preserve an opaque authored subtree byte-for-byte', () => {
+  const source = "<section><style>.k{color:red}</style><div class='k'>月報</div></section>";
+  const [group] = customLayerGroups(source);
+  const styled = source.replace('<section>', '<section style="display:grid;gap:16px">');
+  assert.equal(replaceCustomLayer(source, group, {html: styled.replace("class='k'", 'class="k"')}), styled);
+  assert.throws(() => replaceCustomLayer(source, group, {html: styled.replace('color:red', 'color:blue')}));
+  assert.throws(() => replaceCustomLayer(source, group, {html: styled.replace('<section ', '<section onclick="x" ')}));
+});
+
+test('adding nav and menu layers preserves legacy scalar and card selection paths on older slides', () => {
+  const source = '<nav><article>重複</article></nav><menu>重複</menu><article><p>重複</p></article>';
+  assert.deepEqual(customTextElements(source).map(f => f.path), ['html.text[0]']);
+  assert.deepEqual(customCardGroups(source).map(f => f.path), ['html.card[0]']);
+  assert.equal(replaceCustomText(source, {path: 'html.text[0]', value: '重複'}, '本文'), source.replace('<p>重複', '<p>本文'));
+  assert.ok(customLayerGroups(source).some(f => f.label.startsWith('ナビゲーション')));
 });
