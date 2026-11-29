@@ -33,6 +33,18 @@ button {font-size:14px}
 .composer textarea {width:100%;resize:vertical;display:block;min-height:65px;max-height:220px;font-size:16px;line-height:1.65;border:0;padding:2px;background:transparent;outline:none}
 .composer textarea::placeholder {color:#738092}
 .home-composer textarea {min-height:92px}
+.background-picker {border:0;margin:3px 0 16px;padding:0;min-width:0}
+.background-picker legend {font-size:12px;font-weight:650;color:#47566a;padding:0;margin:0 0 7px}
+.background-options {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.background-options label {position:relative;cursor:pointer}
+.background-options input {position:absolute;inset:0;z-index:1;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.background-option {white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:3px;padding:3px 3px 4px;border:1px solid #d6dfe8;border-radius:6px;color:#415569;font-size:13px}
+.background-swatch {width:100%;height:30px;border-radius:3px;display:grid;place-items:center;background:#eef2f7;color:#48647f}
+.background-swatch.swatch-ai {background:#eeedf6;color:#6e6080}
+.background-swatch.swatch-grid {background-size:auto,8px 8px,8px 8px,auto !important;--grid-line:1px}
+.background-options input:checked + span {border-color:#45698d;background:#eef4fa;color:#244d74;box-shadow:inset 0 0 0 1px #45698d}
+.background-options input:focus-visible + span {outline:3px solid #7297c8;outline-offset:2px}
+.background-picker p {font-size:12px;color:#5c6c7e;margin:6px 0 0}
 .composer-footer {justify-content:space-between;margin-top:7px}
 .provider,.versions {position:relative;gap:7px;color:#506176}
 .provider select,.versions select {appearance:none;outline-offset:2px;background:transparent;font-size:14px;color:inherit;padding:5px 14px 5px 0}
@@ -105,6 +117,7 @@ body:has(.canvas-area.presenting) {overflow:hidden}
 .export-menu button {display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 8px;border-radius:6px}
 .export-menu button:hover {background:#f1f4f8}
 @media(max-width:760px){
+  .background-option {font-size:11px;padding-inline:2px}.background-options {gap:4px}
   .app-header {height:55px;padding:0 12px;gap:6px}.brand {font-size:26px;gap:6px}.header-start {gap:8px}
   .document-name,.header-divider {display:none}.versions {gap:2px}.header-actions {gap:3px}
   .studio .app-header {height:auto;min-height:55px;padding-block:7px;flex-wrap:wrap;justify-content:flex-end;gap:4px 6px}

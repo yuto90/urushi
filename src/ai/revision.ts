@@ -1,7 +1,8 @@
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import { findSlideElement } from '../slide-elements.js';
-import { deckJsonSchema, parseDeckYaml, transitionSchema, type Deck } from '../schema/index.js';
+import { backgroundInstruction, writerSchema, type BackgroundPlan } from './background.js';
+import { parseDeckYaml, transitionSchema, type Deck } from '../schema/index.js';
 
 const elementValue = z.union([z.string().min(1).max(110), z.number().min(0).max(100)]);
 const elementReply = z.strictObject({ value: elementValue });
@@ -35,7 +36,7 @@ export function prepareEdit(revision: Revision, instruction: string): EditReques
   return { base: parsed.deck, target, instruction };
 }
 
-export function revisionPrompt(edit: EditRequest, yaml: string) {
+export function revisionPrompt(edit: EditRequest, yaml: string, background: BackgroundPlan = { kind: 'keep' }) {
   const { base, target, instruction } = edit;
   if (target.kind === 'element') {
     return `Urushi のスライド編集。指定した要素の内容を指示に沿って修正してください。
@@ -45,13 +46,14 @@ export function revisionPrompt(edit: EditRequest, yaml: string) {
 修正依頼: ${instruction}`;
   }
   let scope = '資料全体を指示に沿って編集し、完全な deck.yaml を返してください。棒グラフなど同一の要素の識別子と元のデータは指示がない限り保ってください。';
+  if (target.kind === 'deck' && background.kind === 'ai') scope += ' 背景だけの変更ならタイトルと本文、スライドの順序を保ってください。';
   if (target.kind === 'slide') scope = `${target.index + 1}枚目のみを編集し、1枚分の YAML マッピング（type を含む）だけを返してください。`;
   if (target.kind === 'transition') {
     const from = base.slides[target.index - 1].title;
     const to = base.slides[target.index].title;
     scope = `「${from} → ${to}」の動きだけを編集し、時間（秒）の YAML マッピングだけを返してください。形式: ${JSON.stringify(z.toJSONSchema(transitionSchema))}`;
   }
-  return `Urushi のスライド編集。出力は YAML 本文のみ。\n${scope}\nスキーマ: ${JSON.stringify(deckJsonSchema)}\n元の版:\n${yaml}\n修正依頼:\n${instruction}`;
+  return `Urushi のスライド編集。出力は YAML 本文のみ。\n${scope}\n${backgroundInstruction(background)}\nスキーマ: ${JSON.stringify(writerSchema(background))}\n元の版:\n${yaml}\n修正依頼:\n${instruction}`;
 }
 
 // Copy the addressed ancestors so a YAML alias in another field or slide keeps its value.

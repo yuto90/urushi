@@ -4,6 +4,8 @@ import { ArrowDownToLine, ArrowRight, BarChart3, Check, ChevronDown, ChevronRigh
 import { ApiError, download, downloadArtifact, generate, request, type CompletedGeneration, type Preview, type Provider } from './api';
 import { ProjectUpdated, storage, type Message, type Project, type Target } from './storage';
 import { Button } from './components/ui/button';
+import { presets, type BackgroundChoice } from '../src/backgrounds';
+import { BackgroundPicker } from './components/BackgroundPicker';
 import { Composer } from './components/Composer';
 import { PreviewPane, type Playback } from './components/Preview';
 import { accessSession, login, takeDraft } from './hosted';
@@ -12,6 +14,7 @@ import './styles.css';
 const entire = { kind: 'deck' } as const;
 interface Draft { text: string; target: Target }
 const emptyDraft: Draft = { text: '', target: entire };
+const emptyOutline: { text: string; background: BackgroundChoice } = { text: '', background: 'auto' };
 const hosted = import.meta.env.MODE === 'pages';
 const examples = ['年間売上を3つの節目で', '新規事業の提案を5枚で', 'プロジェクトの進捗報告'];
 const phases = { yaml: 'YAML を生成', build: 'HTML をビルド', check: 'レイアウトを検証', fix: '検証結果をもとに自己修正' };
@@ -52,7 +55,8 @@ function App() {
   const [deck, setDeck] = useState<Preview>();
   const [playback, setPlayback] = useState<Playback>();
   const [index, setIndex] = useState(0);
-  const [draft, setDraft] = useState<Draft>(() => ({ text: hosted ? takeDraft() : '', target: entire }));
+  const [outline, setOutline] = useState(() => hosted ? takeDraft() : emptyOutline);
+  const [draft, setDraft] = useState<Draft>({ text: outline.text, target: entire });
   const { text, target } = draft;
   const [expires, setExpires] = useState<number>();
   const [provider, setProvider] = useState<Provider>('vertex-gemini');
@@ -63,10 +67,10 @@ function App() {
   const [steps, setSteps] = useState<string[]>([]);
   const [chars, setChars] = useState(0);
   const partials = useRef<string[]>([]);
+  const partialPaint = useRef<string>(undefined);
   const locked = useRef(false);
   const cache = useRef(new Map<string, Preview>());
   const drafts = useRef(new Map<string, Draft>());
-  const outline = useRef(draft.text);
   const completedRequest = useRef<{ key: string; result: CompletedGeneration } | undefined>(undefined);
   const upload = useRef<HTMLInputElement>(null);
   const exportMenu = useRef<HTMLDetailsElement>(null);
@@ -179,16 +183,17 @@ function App() {
     void perform(() => open(project, number, target.kind === 'deck' ? 0 : target.index));
   }
   function home(startNew = false) {
-    if (startNew) outline.current = '';
+    const next = startNew ? emptyOutline : outline;
+    if (startNew) setOutline(next);
     completedRequest.current = undefined;
     cache.current.clear(); setEditing(false); setProject(undefined); setVersion(0); setDeck(undefined);
-    setPlayback(undefined); setDraft({ text: outline.current, target: entire }); setError(''); setAttempt(undefined);
+    setPlayback(undefined); setDraft({ text: next.text, target: entire }); setError(''); setAttempt(undefined);
     if (!hosted) refreshRecent();
   }
   function send() {
     const instruction = text.trim();
     if (!instruction) return;
-    if (hosted && !expires) { login(text); return; }
+    if (hosted && !expires) { login(text, outline.background); return; }
     if (target.kind === 'element' && (playback?.source !== deck || playback?.before ||
         elementField(deck, target)?.value !== target.value)) {
       setError('編集中の版のプレビューで修正対象を確認してください'); return;
@@ -202,10 +207,11 @@ function App() {
       const cleared: Draft = { text: '', target };
       setDraft(current => current === draft ? cleared : current);
       try {
-        const key = JSON.stringify([project?.id, version, target, provider, instruction]);
+        const background = activeVersion ? undefined : outline.background;
+        const key = JSON.stringify([project?.id, version, target, provider, instruction, background]);
         const previous = completedRequest.current;
         const result = await generate({ overview: instruction, provider, yaml: activeVersion?.yaml,
-          target: activeVersion ? target : undefined }, (event) => {
+          target: activeVersion ? target : undefined, background }, (event) => {
           if (event.type === 'phase') {
             setSteps((values) => [...values, phases[event.phase] + `（${event.iteration}回目）`]);
             if (event.phase === 'fix') setChars(0);
@@ -213,6 +219,10 @@ function App() {
           if (event.type === 'text') setChars(event.chars);
           if (event.type === 'done') completedRequest.current = { key, result: event };
           if (event.type === 'preview') {
+            if (event.from === 0) {
+              const bg = event.background;
+              partialPaint.current = bg && ('preset' in bg ? presets[bg.preset].paint : bg.paint);
+            }
             partials.current.splice(event.from, partials.current.length, ...event.markup);
             show(event.preview, event.preview.slides.length - 1);
           }
@@ -229,7 +239,7 @@ function App() {
         completedRequest.current = undefined;
         cache.current.set(doc.id + ':' + next, result.preview);
         if (project) drafts.current.delete(project.id + ':' + version);
-        else outline.current = '';
+        else setOutline(emptyOutline);
         remember(doc); setVersion(next); setAttempt(undefined);
         setDraft(current => {
           if (current === cleared) return emptyDraft;
@@ -241,7 +251,7 @@ function App() {
       } catch (err) {
         setDraft(current => current === cleared ? draft : current);
         if (deck) show(deck, index);
-        else { setDeck(undefined); setPlayback(undefined); }
+        else { setDeck(undefined); setPlayback(undefined); setEditing(false); }
         throw err;
       } finally { setSteps([]); }
     });
@@ -292,7 +302,7 @@ function App() {
     setTarget(scope); document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus();
   }
   function setText(text: string) {
-    if (!project) outline.current = text;
+    if (!project) setOutline(current => ({ ...current, text }));
     setDraft(current => ({ ...current, text }));
   }
   const comparison = activeVersion?.target.kind === 'transition' ? { parent: activeVersion.parent, version, index: activeVersion.target.index } : undefined;
@@ -304,7 +314,9 @@ function App() {
     });
   }
   const composer = <Composer text={text} setText={setText} send={send} scope={targetLabel(target, deck)}
-    clearScope={() => edit(entire)} provider={provider} setProvider={setProvider} home={!editing} busy={busy} fixedModel={hosted}/>;
+    clearScope={() => edit(entire)} provider={provider} setProvider={setProvider} home={!editing} busy={busy} fixedModel={hosted}>
+    {!editing && <BackgroundPicker value={outline.background} change={background => setOutline(current => ({ ...current, background }))}/>}
+  </Composer>;
   const notice = error && <div className="error" role="alert"><CircleAlert size={16}/><span>{error}</span></div>;
   return <div className={editing ? 'studio' : 'home'}>
     <header className="app-header">
@@ -312,7 +324,7 @@ function App() {
         {editing && <><span className="header-divider"/><span className="document-name">{deck?.title ?? project?.title ?? '新しい資料'}</span></>}</div>
       <div className="header-actions">{hosted && (expires
         ? <Button variant="ghost" disabled={busy} onClick={() => location.assign('/cdn-cgi/access/logout')}>ログアウト</Button>
-        : <Button variant="outline" onClick={() => login(text)}>メールでログイン</Button>)}{editing ? <>
+        : <Button variant="outline" onClick={() => login(text, outline.background)}>メールでログイン</Button>)}{editing ? <>
         {activeVersion && <label className="versions"><History size={15}/><select aria-label="表示する版" value={version} disabled={busy}
           onChange={(e) => void perform(() => open(project!, Number(e.target.value), index))}>
           {project!.versions.map((_v, i) => <option key={i} value={i + 1}>v{i + 1}{i === project!.versions.length - 1 ? '（最新）' : ''}</option>).reverse()}</select><ChevronDown size={12}/></label>}
@@ -348,7 +360,7 @@ function App() {
         </div>
         <div className="chat-input"><span className="scope-label">{target.kind === 'deck' ? '修正対象　資料全体' : '修正対象を指定中'}</span>{composer}</div>
       </section>
-      <PreviewPane deck={deck} partials={partials.current} playback={playback} index={index} onSlide={setIndex} edit={edit} target={target} onPick={setTarget} busy={busy} comparison={comparison} compare={compare}
+      <PreviewPane deck={deck} partials={partials.current} backgroundPaint={partialPaint.current} playback={playback} index={index} onSlide={setIndex} edit={edit} target={target} onPick={setTarget} busy={busy} comparison={comparison} compare={compare}
         select={(at, mode = 'seek') => { if (deck) { setIndex(at); setPlayback({ source: deck, index: at, mode }); } }}/>
     </main>}
   </div>;

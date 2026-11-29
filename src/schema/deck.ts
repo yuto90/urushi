@@ -1,3 +1,4 @@
+import { backgroundSchema } from './background.js';
 import { chartLabels, chartSchema, chartState } from './chart.js';
 import { z } from 'zod';
 import { parse as parseYaml } from 'yaml';
@@ -97,6 +98,7 @@ export const deckSchema = z.object({
     author: z.string().max(60).optional(),
     theme: z.literal('urushi-dark').optional(),
   }),
+  background: backgroundSchema.optional(),
   charts: z.array(chartSchema).max(20).optional(),
   slides: z.array(slideSchema).min(1).max(20),
 }).superRefine((deck, ctx) => {

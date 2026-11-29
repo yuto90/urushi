@@ -5,6 +5,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { z } from 'zod';
 import { AccessError, HostedAuth } from './hosted-auth.js';
 import { configuredProvider, type ProviderName } from './config.js';
+import { backgroundChoiceSchema } from './schema/background.js';
 import { prepareEdit, targetSchema } from './ai/revision.js';
 import { parseDeckYaml } from './schema/index.js';
 import { renderDeckHtml, renderStreamFrame, renderThumbnail } from './render/html.js';
@@ -17,6 +18,7 @@ const providerSchema = z.enum(['mock', 'vertex-gemini', 'vertex-claude']);
 const generateBody = z.object({
   overview: z.string().trim().min(1).max(16000),
   provider: providerSchema.optional(), mock: z.boolean().optional(),
+  background: backgroundChoiceSchema.optional(),
   yaml: z.string().min(1).optional(), target: targetSchema.optional(),
 });
 
@@ -162,7 +164,7 @@ export async function createEditorServer(defaultProvider: ProviderName, hosted?:
           }
         }
         const job = newJob(body.overview, provider, owner);
-        void runGenerationJob(job, revision);
+        void runGenerationJob(job, revision, body.background);
         sendJson(response, 202, { id: job.id, status: job.status });
         return;
       }

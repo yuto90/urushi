@@ -25,14 +25,28 @@ async function localApi(t) {
 
 function observeReplay() {
   window.streamPaints = [];
-  window.addEventListener('message', (event) => {
-    if (event.data?.type === 'test:paint' && event.source === document.querySelector('.stream-frame')?.contentWindow) {
-      window.streamPaints.push({ ...event.data, duringGeneration: !!document.querySelector('.progress') });
+  const firstPaint = new Promise(resolve => window.addEventListener('message', (event) => {
+    if (event.data?.type !== 'test:paint' || event.source !== document.querySelector('.stream-frame')?.contentWindow) return;
+    window.streamPaints.push({ ...event.data, duringGeneration: !!document.querySelector('.progress') });
+    resolve();
+  }));
+  // Give the first real preview a chance to paint even when localhost delivers the SSE backlog in one burst.
+  window.EventSource = class extends EventSource {
+    set onmessage(receive) {
+      let delivered = Promise.resolve();
+      super.onmessage = event => {
+        delivered = delivered.then(() => {
+          receive.call(this, event);
+          if (JSON.parse(event.data).type === 'preview') return firstPaint;
+        });
+      };
     }
+  };
+  window.addEventListener('message', (event) => {
     if (event.data?.type === 'urushi:partial') {
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const slide = document.querySelector('.slide.active');
-        if (slide) parent.postMessage({ type: 'test:paint', title: slide.querySelector('h1')?.textContent,
+        if (slide) parent.postMessage({ type: 'test:paint', title: slide.querySelector('h1')?.textContent, background: slide.dataset.background,
           position: document.querySelector('.deck-footer')?.textContent }, '*');
       }));
     }
@@ -88,6 +102,7 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   await intro.press('Shift+Enter');
   assert.equal(await intro.inputValue(), '年間売上を3つの節目で\n');
   await page.getByLabel('生成モデル').selectOption('mock');
+  await page.getByRole('radio', { name: '青図' }).check();
   await shot('home');
   // The fast mock can finish early milestones while a cold sandbox is still loading.
   await page.route('**/api/generate', async route => {
@@ -96,10 +111,12 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   }, { times: 1 });
   await intro.press('Enter');
   await page.waitForFunction(() => window.streamPaints.some((paint) =>
-    paint.title === '今年の売上はどう伸びたか' && paint.position === '1 / 1' && paint.duringGeneration));
+    paint.title === '今年の売上はどう伸びたか' && paint.position === '1 / 1' && paint.background === 'grid' && paint.duringGeneration),
+  undefined, { timeout: 60000 });
   await shot('stream');
   await version(1);
   const paints = await page.evaluate(() => window.streamPaints);
+  assert.deepEqual(events.filter((e) => e.type === 'preview' && e.background).map((e) => e.background), [{ preset: 'grid' }]);
   await headline('今年の売上はどう伸びたか');
   assert.deepEqual(events.filter((e) => e.type === 'preview').map((e) => e.preview.slides.length), [1,2,3]);
   assert.deepEqual(events.filter((e) => e.type === 'phase').map((e) => e.phase), ['yaml','build','check']);
@@ -199,6 +216,8 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   assert.equal(backup.versions.length, 5); assert.equal(backup.messages.length, 9);
   const [a,b,c,d,r] = backup.versions.map((v) => parse(v.yaml));
   assert.deepEqual(r,a); assert.equal(backup.versions[0].yaml, backup.versions[4].yaml);
+  assert.deepEqual(a.background, { preset: 'grid' });
+  assert.deepEqual(d.background, a.background);
   const timing = b.slides[1].transition;
   assert.ok(timing.headlineDelay > a.slides[1].transition.headlineDelay);
   const patched = structuredClone(a); patched.slides[1].transition = timing;
@@ -206,6 +225,12 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   assert.deepEqual(c.slides.slice(0,2), b.slides.slice(0,2)); assert.deepEqual(c.charts,b.charts);
   assert.equal(c.slides[2].headline,'法人向けの伸び'); assert.equal(d.meta.title,'年度レビュー');
   assert.deepEqual(d.slides[2], c.slides[2]); assert.equal(d.slides[0].headline,'年度レビュー');
+
+  await page.getByRole('button', { name: '新規作成' }).click();
+  assert.equal(await page.getByRole('radio', { name: '自動' }).isChecked(), true);
+  await page.locator('.recent button').first().click(); await version(5);
+  await page.getByLabel('表示する版').selectOption('1'); await version(1);
+  assert.equal(await draft.inputValue(), '元の版で検討中の依頼');
 
   await page.reload();
   await page.getByRole('heading', { name: '最近の資料' }).waitFor();
@@ -232,6 +257,7 @@ test('edit, compare, present, restore, export and resume through the editor', { 
   const offline = await context.newPage();
   await offline.route(/^https?:/, (route) => route.abort());
   await offline.goto(pathToFileURL(join(files, 'deck.html')).href);
+  assert.equal(await offline.locator('.slide[data-background=grid]').count(), 3);
   const node = await offline.locator('.slide.active .shared-chart').elementHandle();
   for (const [key,heading] of [['ArrowRight','成長は下半期に集中'],['ArrowRight','10月の成長を支えた契約'],['ArrowLeft','成長は下半期に集中']]) {
     await offline.keyboard.press(key);
@@ -282,6 +308,7 @@ test('reopening recent projects keeps the new outline and resumes each scoped re
   await home.click();
   assert.equal(await outline.inputValue(), '');
   await outline.fill('会議資料を作る前に月報と年間売上を確認する');
+  await page.getByRole('radio', { name: '波紋' }).check();
 
   const upload = page.getByLabel('バックアップを読み込む');
   await upload.setInputFiles({ name: 'truncated.json', mimeType: 'application/json', buffer: Buffer.from('{"format":') });
@@ -298,12 +325,14 @@ test('reopening recent projects keeps the new outline and resumes each scoped re
   await slide.getByRole('heading', { name: '請求書の発行が全体の32％を占める' }).waitFor();
   await home.click();
   assert.equal(await outline.inputValue(), '会議資料を作る前に月報と年間売上を確認する');
+  assert.equal(await page.getByRole('radio', { name: '波紋' }).isChecked(), true);
   await recent.getByRole('button', { name: /年間売上/ }).click();
   assert.equal(await draft.inputValue(), '下半期の棒を少し遅く強調');
   await page.getByRole('button', { name: /年間売上 → 下半期の切り替えを解除/ }).waitFor();
   await slide.getByRole('heading', { name: '成長は下半期に集中' }).waitFor();
   await page.getByRole('button', { name: '新規作成' }).click();
   assert.equal(await outline.inputValue(), '');
+  assert.equal(await page.getByRole('radio', { name: '自動' }).isChecked(), true);
   await page.reload();
   await recent.getByRole('button', { name: /年間売上/ }).click();
   assert.equal(await draft.inputValue(), '');
@@ -657,6 +686,36 @@ test('retry reads the completed revision before starting another generation', as
   assert.equal(result.slides[2].headline, '管理者からの依頼は44件');
   assert.equal(result.slides[2].title, '請求書の再発行に注目');
   assert.equal(generations, 5, 'the cached result belongs only to the first field');
+});
+
+test('a new deck retries the completed result only while its background choice matches', async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(base);
+  const requested = [];
+  page.on('request', req => {
+    if (new URL(req.url()).pathname === '/api/generate') requested.push(req.postDataJSON().background);
+  });
+  const outline = page.getByRole('textbox', { name: '資料の要望' });
+  const submit = page.getByRole('button', { name: '送信' });
+  const grid = page.getByRole('radio', { name: '青図' });
+  await outline.fill('年間売上を3つの節目で');
+  await grid.check();
+  await page.route('**/api/jobs/*/yaml', route => route.fulfill({ status: 503, body: '' }), { times: 2 });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await Promise.all([page.waitForResponse('**/api/jobs/*/yaml'), submit.click()]);
+    await page.getByRole('alert').waitFor();
+    assert.equal(await outline.inputValue(), '年間売上を3つの節目で');
+    assert.equal(await grid.isChecked(), true);
+    assert.deepEqual(requested, ['grid']);
+  }
+  await page.getByRole('radio', { name: 'AIで描く' }).check();
+  await submit.click();
+  await page.getByLabel('表示する版').waitFor();
+  await page.frameLocator('.deck-frame').locator('.slide.active[data-background="html"]').waitFor();
+  assert.deepEqual(requested, ['grid', 'ai']);
 });
 
 test('native touch presentation can go back without leaving the stage', async (t) => {

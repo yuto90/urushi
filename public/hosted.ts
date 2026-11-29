@@ -1,14 +1,20 @@
+import { backgroundChoices, type BackgroundChoice } from '../src/backgrounds';
+
 const draftKey = 'urushi-login-draft';
 
-export function login(draft: string) {
-  sessionStorage.setItem(draftKey, draft);
+export function login(text: string, background: BackgroundChoice) {
+  sessionStorage.setItem(draftKey, JSON.stringify({ text, background }));
   location.assign('/api/login');
 }
 
-export function takeDraft() {
+export function takeDraft(): { text: string; background: BackgroundChoice } {
   const draft = sessionStorage.getItem(draftKey) ?? '';
   sessionStorage.removeItem(draftKey);
-  return draft;
+  try {
+    const saved = JSON.parse(draft);
+    if (typeof saved?.text === 'string' && backgroundChoices.includes(saved.background)) return saved;
+  } catch { /* Drafts from earlier versions contain just the outline. */ }
+  return { text: draft, background: 'auto' };
 }
 
 export async function accessSession(): Promise<number | undefined> {
