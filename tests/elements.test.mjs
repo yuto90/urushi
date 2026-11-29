@@ -22,7 +22,7 @@ test('mock score edits use the requested destination, ignoring slide numbers and
   const yaml = stringify({ meta: { title: '比較' }, slides: [comparison, comparison] });
   const revision = { yaml, target: { kind: 'element', index: 1, path: 'right.score', value: 80 } };
   const mock = new MockProvider();
-  for (const instruction of ['80から90に変更', '2枚目のスコアを「90」に', '８０点から９０点へ']) {
+  for (const instruction of ['80から90に変更', '2枚目のスコアを「90」に', '８０点から９０点へ', '90/100に変更', '「90」に変更（元は80）', '80/100 → 90/100']) {
     const reply = await mock.complete({ edit: prepareEdit(revision, instruction), prompt: '' });
     const result = parse(applyReply(revision, reply));
     assert.equal(result.slides[1].right.score, 90);

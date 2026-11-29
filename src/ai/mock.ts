@@ -121,8 +121,10 @@ function mockEdit({ base, target, instruction }: EditRequest) {
   if (target.kind === 'element') {
     const requested = instruction.match(/[「『](.+?)[」』]/u)?.[1];
     if (typeof target.value === 'number') {
-      const scores = instruction.normalize('NFKC').replace(/\d+枚目/g, '').match(/-?\d+(?:\.\d+)?/g);
-      const value = Number(scores?.at(-1) ?? target.value);
+      const normalized = instruction.normalize('NFKC').replace(/\d+枚目/g, '').replace(/\s*\/\s*100\b/g, '');
+      const destination = normalized.split(/から|→|->|\bto\b/i).at(-1) ?? normalized;
+      const quoted = destination.match(/[「『]\s*(-?\d+(?:\.\d+)?)\s*(?:点)?[」』]/);
+      const value = Number(quoted?.[1] ?? destination.match(/-?\d+(?:\.\d+)?/)?.[0] ?? target.value);
       return stringify({ value });
     }
     const chars = Array.from(target.value);
