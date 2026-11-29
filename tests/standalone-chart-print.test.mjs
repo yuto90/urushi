@@ -39,3 +39,33 @@ test('printing the current presentation includes every chart milestone and retur
   await page.keyboard.press('ArrowLeft');
   assert.equal(await active.locator('h1').textContent(), deck.slides[1].headline);
 });
+
+test('printed bar values retain contrast on white paper when slide backgrounds are omitted', async (t) => {
+  const deck = parse(await readFile(new URL('../examples/annual-sales.yaml', import.meta.url), 'utf8'));
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  await page.setContent(renderDeckHtml(deck, []));
+  await page.emulateMedia({ media: 'print' });
+  await page.addStyleTag({ content: '.slide {background: white !important} .slide::before {display:none}' });
+  const number = page.locator('.slide').last().locator('.chart-bar[data-label="10月"] > text');
+  assert.equal(await number.textContent(), '96');
+  const pixels = await number.screenshot();
+  const range = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = data;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width; canvas.height = image.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const bytes = context.getImageData(0, 0, image.width, image.height).data;
+    let dark = 0, light = 0;
+    for (let i = 0; i < bytes.length; i += 4) {
+      if (bytes[i] < 70) dark++;
+      if (bytes[i] > 220) light++;
+    }
+    return { dark, light, total: bytes.length / 4 };
+  }, 'data:image/png;base64,' + pixels.toString('base64'));
+  assert.ok(range.dark > range.total * .05 && range.light > range.total * .05, JSON.stringify(range));
+});
