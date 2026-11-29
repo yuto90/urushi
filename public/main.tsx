@@ -29,6 +29,7 @@ function targetLabel(target: Target, deck?: Preview) {
   if (target.kind === 'deck') return '';
   if (target.kind === 'element') {
     const field = elementField(deck, target);
+    if (field?.group) return `${target.index + 1}枚目・${field.label}`;
     return `${target.index + 1}枚目・${field?.label ?? '要素'}「${excerpt(target.value)}」`;
   }
   if (target.kind === 'slide') return `対象：${target.index + 1}枚目`;
@@ -39,6 +40,7 @@ function revisionSummary(target: Target, result: Preview) {
   switch (target.kind) {
     case 'element': {
       const field = elementField(result, target);
+      if (field?.group) return `${field.label}を修正しました。`;
       return field ? `${field.label}を「${excerpt(field.value)}」に修正しました。` : '選択した要素を修正しました。';
     }
     case 'slide': return `${target.index + 1}枚目を修正しました。`;

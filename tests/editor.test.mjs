@@ -951,3 +951,111 @@ test('a follow-up typed during an element revision uses its new value in the chi
   await active.getByRole('button', { name: nextValue }).waitFor();
   assert.equal(await page.getByLabel('表示する版').inputValue(), '3');
 });
+
+test('pick a bar and custom body text, revise each in chat, and import their history', { timeout: 180000 }, async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const source = parse(await readFile('examples/annual-sales.yaml', 'utf8'));
+  const custom = parse(await readFile('examples/custom-and-flow.yaml', 'utf8')).slides[1];
+  source.slides.push(custom);
+  const upload = (data) => page.getByLabel('バックアップを読み込む').setInputFiles({
+    name: 'sales.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
+  });
+  const active = page.frameLocator('.deck-frame').locator('.slide.active');
+  const scope = page.locator('.composer .scope');
+  async function shot(name) {
+    if (!process.env.URUSHI_ELEMENT_EVIDENCE) return;
+    await mkdir(process.env.URUSHI_ELEMENT_EVIDENCE, { recursive: true });
+    await page.screenshot({ path: join(process.env.URUSHI_ELEMENT_EVIDENCE, name + '.png') });
+  }
+  async function submit(instruction) {
+    await page.getByRole('textbox', { name: '修正の依頼' }).fill(instruction);
+    const received = page.waitForResponse(r => r.url().endsWith('/yaml') && r.ok());
+    await page.getByRole('button', { name: '送信' }).click();
+    return parse(await (await received).text());
+  }
+  await page.goto(base);
+  await upload({ format: 1, id: 'test', title: source.meta.title, updatedAt: new Date().toISOString(),
+    messages: [], versions: [{ parent: 0, target: { kind: 'deck' }, yaml: stringify(source) }] });
+  const bar = active.locator('.chart-bar[data-label="12月"] rect[data-pick-path]');
+  await bar.click();
+  await scope.filter({ hasText: '104' }).waitFor();
+  await shot('chart-value-selected');
+  const graphEdit = await submit('この棒を「110.5」に変更');
+  assert.deepEqual(graphEdit.charts, source.charts);
+  assert.deepEqual(graphEdit.slides.slice(1), source.slides.slice(1));
+  await active.locator('.chart-bar[data-label="12月"] text').filter({ hasText: '110.5' }).waitFor();
+  await shot('chart-value-revised');
+  await page.locator('.thumb').nth(1).click();
+  await active.locator('.chart-bar[data-label="12月"] text').filter({ hasText: '104' }).waitFor();
+  await page.locator('.thumb').nth(3).click();
+  await active.getByRole('button', { name: '販売・会計・CS', exact: true }).click();
+  await scope.filter({ hasText: '販売・会計・CS' }).waitFor();
+  await shot('html-text-selected');
+  const changed = await submit('本文を「店舗・経理・サポート」に変更');
+  assert.deepEqual(changed.slides.slice(0, 3), graphEdit.slides.slice(0, 3));
+  assert.equal(changed.slides[3].html, custom.html.replace('販売・会計・CS', '店舗・経理・サポート'));
+  await active.getByRole('button', { name: '店舗・経理・サポート', exact: true }).waitFor();
+  await shot('html-text-revised');
+  await page.getByLabel('書き出し', { exact: true }).click();
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'バックアップ JSON' }).click();
+  const backup = JSON.parse(await readFile(await (await saved).path(), 'utf8'));
+  assert.equal(backup.versions.length, 3);
+  assert.deepEqual(parse(backup.versions[0].yaml), source);
+  await page.getByLabel('新規作成').click();
+  await upload(backup);
+  await page.locator('.thumb').nth(3).click();
+  await active.getByRole('button', { name: '店舗・経理・サポート', exact: true }).waitFor();
+});
+
+test('select whole chart or card from a child, padding or the keyboard-accessible list', { timeout: 180000 }, async (t) => {
+  const base = await localApi(t), browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const source = parse(await readFile('examples/annual-sales.yaml', 'utf8'));
+  const original = '<article class="u-card"><h2>対象</h2><p>説明</p></article><article class="u-card"><h2>併設</h2><p>説明</p></article>';
+  source.slides.push({ type: 'custom', title: '二つのカード', html: original });
+  // Drafts created by other writers can have a different object-key order.
+  source.charts[0] = { bars: source.charts[0].bars, ...source.charts[0] };
+  const active = page.frameLocator('.deck-frame').locator('.slide.active');
+  const scope = page.locator('.composer .scope');
+  const switcher = page.getByRole('combobox', { name: 'カード・グラフを選択' });
+  async function submit(instruction) {
+    await page.getByRole('textbox', { name: '修正の依頼' }).fill(instruction);
+    const response = page.waitForResponse(r => r.ok() && r.url().endsWith('/yaml'));
+    await page.getByRole('button', { name: '送信' }).click();
+    return parse(await (await response).text());
+  }
+  await page.goto(base);
+  await page.getByLabel('バックアップを読み込む').setInputFiles({ name: 'cards.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 1, id: 'groups', title: source.meta.title, updatedAt: new Date().toISOString(),
+      messages: [], versions: [{ parent: 0, target: { kind: 'deck' }, yaml: stringify(source) }] })) });
+  await active.locator('.chart-bar[data-label="10月"] rect[data-pick-path]').click();
+  await page.getByRole('button', { name: 'このグラフ全体を選択' }).click();
+  await scope.filter({ hasText: 'グラフ全体' }).waitFor();
+  const v2 = await submit('棒を値の大きい順に並べて');
+  assert.deepEqual(v2.charts, source.charts);
+  assert.deepEqual(v2.slides.slice(1), source.slides.slice(1));
+  assert.equal(v2.slides[0].chartData.bars[0].label, '12月');
+  await active.locator('.chart-bar').first().locator('[data-pick-path]').waitFor();
+  await page.locator('.thumb').nth(3).click();
+  const second = active.locator('article').nth(1);
+  await second.click({ position: { x: 1, y: 1 } });
+  await scope.filter({ hasText: 'カード' }).waitFor();
+  await switcher.selectOption('html.card[0]');
+  await active.getByRole('button', { name: '対象', exact: true }).click();
+  await page.getByRole('button', { name: 'このカード全体を選択' }).click();
+  if (process.env.URUSHI_ELEMENT_EVIDENCE) {
+    await mkdir(process.env.URUSHI_ELEMENT_EVIDENCE, { recursive: true });
+    await page.screenshot({ path: join(process.env.URUSHI_ELEMENT_EVIDENCE, 'whole-card.png') });
+  }
+  const v3 = await submit('見出しを「対象部門」、本文を「営業担当」に変更');
+  assert.equal(v3.slides[3].html, original.replace('>対象<', '>対象部門<').replace('>説明<', '>営業担当<'));
+  assert.deepEqual(v3.slides.slice(0, 3), v2.slides.slice(0, 3));
+  await active.getByRole('button', { name: '対象部門', exact: true }).waitFor();
+  await page.getByLabel('表示する版').selectOption('2');
+  await active.getByRole('button', { name: '対象', exact: true }).waitFor();
+});

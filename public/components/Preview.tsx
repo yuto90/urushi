@@ -8,9 +8,10 @@ import { Button } from './ui/button';
 export interface Playback { source: Preview; index: number; mode: 'seek' | 'replay' | 'advance'; before?: boolean }
 type ElementTarget = Extract<Target, { kind: 'element' }>;
 
-function DeckFrame({ playback, src, frame, onSlide, index, elements, selected, onPick }: {
+function DeckFrame({ playback, src, frame, onSlide, index, elements, selected, onPick, rememberParent }: {
   playback: Playback; src: string; frame: RefObject<HTMLIFrameElement | null>; onSlide(index: number): void;
   index: number; elements?: SlideElement[]; selected?: string; onPick(target: ElementTarget): void;
+  rememberParent(link?: { field: string; group: string }): void;
 }) {
   const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(false);
@@ -49,13 +50,21 @@ function DeckFrame({ playback, src, frame, onSlide, index, elements, selected, o
       if (document.fullscreenElement) return;
       const field = elements?.find((el) => el.path === data?.path);
       if (!field) return;
+      if (field.group) {
+        if (data.group === true) onPick({ kind: 'element', index, path: field.path, value: field.value });
+        return;
+      }
       // Shared charts and animated scores may still display a previous value.
-      const displayed = typeof field.value === 'number' ? String(Math.round(field.value)) : field.value.replace(/\r\n?/g, '\n').trim();
-      if (data.text === displayed) onPick({ kind: 'element', index, path: field.path, value: field.value });
+      const displayed = typeof field.value === 'number' ? String(field.path.endsWith('.score') ? Math.round(field.value) : field.value) : field.value.replace(/\r\n?/g, '\n').trim();
+      if (data.text === displayed) {
+        rememberParent(data.groupPath ? { field: field.path, group: data.groupPath } : undefined);
+        onPick({ kind: 'element', index, path: field.path, value: field.value });
+      }
     };
-    source.postMessage({ type: 'urushi:picker', index, paths: elements?.map((el) => el.path) ?? [], selected }, '*', [channel.port2]);
+    source.postMessage({ type: 'urushi:picker', index, paths: elements?.filter(el => !el.group).map(el => el.path) ?? [],
+      groups: elements?.filter(el => el.group).map(el => el.path) ?? [], selected }, '*', [channel.port2]);
     return () => { channel.port1.onmessage = null; channel.port1.close(); };
-  }, [frame, loaded, playback, index, elements, selected, onPick]);
+  }, [frame, loaded, playback, index, elements, selected, onPick, rememberParent]);
   // Reveal only after the runtime has applied the requested state. An early keypress
   // can otherwise race a second seek from the iframe load event.
   return <iframe className="deck-frame" ref={frame} title="スライドプレビュー" sandbox="allow-scripts" allow="fullscreen"
@@ -160,6 +169,14 @@ export function PreviewPane({ deck, partials, backgroundPaint, playback, index, 
   useLayoutEffect(sendPartial, [partial, partials, backgroundPaint, playback]);
   const slide = deck?.slides[index];
   const elements = !busy && !fullscreen && !presentation && !partial && !playback?.before && playback?.source === deck ? slide?.elements : undefined;
+  const [parentLink, rememberParent] = useState<{ field: string; group: string }>();
+  const groups = elements?.filter(field => field.group);
+  const selectedPath = target.kind === 'element' && target.index === index ? target.path : '';
+  const parentGroup = parentLink?.field === selectedPath && groups?.find(group => group.path === parentLink.group);
+  function pickGroup(path: string) {
+    const group = groups?.find(field => field.path === path);
+    if (group) onPick({ kind: 'element', index, path, value: group.value });
+  }
   const interval = slide?.interval && index > 0 ? `${deck!.slides[index - 1].name} → ${slide.name}` : '';
   return <section className="preview-pane" aria-label="プレビュー">
     <div className="preview-toolbar"><h2><Monitor size={17}/>プレビュー</h2>
@@ -171,10 +188,19 @@ export function PreviewPane({ deck, partials, backgroundPaint, playback, index, 
       <iframe className={'stream-frame' + (partial ? ' visible-frame' : '')} ref={streamFrame} title="生成途中のスライド"
         aria-hidden={!partial} tabIndex={-1} sandbox="allow-scripts" src="/api/preview-frame" onLoad={sendPartial}/>
       {src && playback ? <DeckFrame key={src} src={src} frame={frame} playback={playback} onSlide={onSlide}
-        index={index} elements={elements} selected={target.kind === 'element' && target.index === index ? target.path : undefined} onPick={onPick}/>
+        index={index} elements={elements} rememberParent={rememberParent} selected={target.kind === 'element' && target.index === index ? target.path : undefined} onPick={onPick}/>
         : !partial && <div className="empty-canvas"><Frame size={38}/><span>最初のスライドを待っています</span></div>}
     </div>
-    {deck && <div className="page-controls">{!!elements?.length && <span className="pick-hint"><MousePointer2 size={13}/>要素を選んで修正</span>}<Button variant="ghost" size="icon" aria-label="前の節目" disabled={!index}
+    {!!groups?.length && <div className="group-picker">
+      <select aria-label="カード・グラフを選択" value={groups.some(group => group.path === selectedPath) ? selectedPath : ''}
+        onChange={e => pickGroup(e.target.value)}>
+        <option value="" disabled>カード・グラフを選択</option>
+        {groups.map(field => <option key={field.path} value={field.path}>{field.label}</option>)}
+      </select>
+      {parentGroup && <Button size="small" variant="outline" onClick={() => pickGroup(parentGroup.path)}>
+        この{parentGroup.group === 'chart' ? 'グラフ' : 'カード'}全体を選択</Button>}
+    </div>}
+    {deck && <div className="page-controls">{!!elements?.length && <span className="pick-hint"><MousePointer2 size={13}/>文字やグラフを選んで修正</span>}<Button variant="ghost" size="icon" aria-label="前の節目" disabled={!index}
       onClick={() => step(-1)}><ChevronLeft size={16}/></Button><span>{index + 1} / {deck.slides.length}</span>
       <Button variant="ghost" size="icon" aria-label="次の節目" disabled={index + 1 >= deck.slides.length}
         onClick={() => step(1)}><ChevronRight size={16}/></Button>

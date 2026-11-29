@@ -5,11 +5,12 @@ type State = Extract<Slide, { type: 'chart' }>;
 
 // Serialized into the standalone deck. All dependencies at runtime are DOM nodes and the bundled GSAP.
 export function createChartPlayer(slides: HTMLElement[], animator: typeof gsap | undefined, print: boolean) {
-  const graphs = new Map<string, { graph: HTMLElement; host: HTMLElement }>();
+  const graphs = new Map<string, { graph: HTMLElement; host: HTMLElement; data: string }>();
   const states = slides.map((slide) => {
     const host = slide.querySelector<HTMLElement>('.chart-host');
     if (!host) return;
     const state: State = JSON.parse(host.dataset.chartState!);
+    const data = JSON.stringify([state.chartData, state.chartEdits]);
     const graph = host.firstElementChild as HTMLElement;
     if (!print) {
       if (graphs.has(state.chartId)) graph.remove();
@@ -17,10 +18,10 @@ export function createChartPlayer(slides: HTMLElement[], animator: typeof gsap |
         // Keep the rendered milestone intact while the live graph moves between slides.
         const live = graph.cloneNode(true) as HTMLElement;
         graph.replaceWith(live);
-        graphs.set(state.chartId, { graph: live, host });
+        graphs.set(state.chartId, { graph: live, host, data });
       }
     }
-    return { host, state, printGraph: graph };
+    return { host, state, data, printGraph: graph };
   });
   let showingPrint = print;
   function setPrintView(value: boolean) {
@@ -53,6 +54,12 @@ export function createChartPlayer(slides: HTMLElement[], animator: typeof gsap |
     shared.host = target.host;
     const graph = shared.graph;
     if (!showingPrint && graph.parentElement !== target.host) target.host.append(graph);
+    // The graph container continues moving between milestones for replay. Replace only
+    // the plot when slide-local data changes; each print graph is the rendered source.
+    if (shared.data !== target.data) {
+      graph.querySelector('.chart-plot')!.replaceWith(target.printGraph.querySelector('.chart-plot')!.cloneNode(true));
+      shared.data = target.data;
+    }
     const items = Array.from(graph.querySelectorAll<HTMLElement | SVGGElement>('.chart-bar, .flow-node'));
     const headline = graph.querySelector<HTMLElement>('.chart-headline')!;
     const headlineText = headline.querySelector('span')!;
@@ -61,7 +68,7 @@ export function createChartPlayer(slides: HTMLElement[], animator: typeof gsap |
     const leader = graph.querySelector<SVGPathElement>('.chart-leader');
     const note = graph.querySelector<HTMLElement>('.chart-annotation')!;
     const opacity = (state: State, item: HTMLElement | SVGGElement) =>
-      !state.highlight?.length || state.highlight.includes(item.dataset.label!) ? 1 : 0.28;
+      !state.highlight?.length || state.highlight.includes(item.dataset.key!) ? 1 : 0.28;
     function settle(state: State) {
       items.forEach((item) => { item.style.opacity = String(opacity(state, item)); });
       headlineText.textContent = state.headline;

@@ -25,6 +25,12 @@ export function chartLabels(chart: Chart) {
   return (chart.kind === 'flow' ? chart.nodes : chart.bars).map((item) => item.label);
 }
 
+export function validChartReferences(chart: Chart) {
+  const names = chartLabels(chart);
+  const labels = new Set(names);
+  return labels.size === names.length && (chart.kind === 'flow' || !chart.breakdown || labels.has(chart.breakdown.bar));
+}
+
 export const transitionSchema = z.object({
   emphasisDuration: z.number().min(0.1).max(4),
   headlineDelay: z.number().min(0).max(6),
@@ -35,6 +41,11 @@ export const chartState = {
   type: z.literal('chart'),
   title: z.string().min(1).max(30),
   chartId: z.string().min(1).max(40),
+  chartData: chartSchema.optional(),
+  chartEdits: z.record(
+    z.string().regex(/^(?:unit|(?:bars|breakdown\.items)\[\d+\]\.(?:label|value)|nodes\[\d+\]\.(?:label|description))$/),
+    z.union([z.string().min(1).max(38), z.number().min(0).max(1_000_000_000)]),
+  ).optional(),
   headline: z.string().min(1).max(42),
   highlight: z.array(label).max(12).optional(),
   showBreakdown: z.boolean().optional(),

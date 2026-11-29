@@ -87,7 +87,7 @@ function ScoreBlock(props: { score?: number; path: string }) {
         {score}
       </span>
       <span class="score-label">/ 100</span>
-      <div class="bar-track">
+      <div class="bar-track" data-pick-path={`${props.path}.score`} data-pick-value={score}>
         <span class="u-bar" data-value={score} style={`--bar-value:${score}%`} />
       </div>
     </div>
@@ -97,7 +97,7 @@ function ScoreBlock(props: { score?: number; path: string }) {
 function ComparisonTemplate(props: { slide: ComparisonSlide; index: number }) {
   const { slide } = props;
   const renderSide = (side: ComparisonSlide['left'], key: 'left' | 'right') => (
-    <section class={`comparison-panel u-card ${key}`} data-compare-side={key}>
+    <section class={`comparison-panel u-card ${key}`} data-compare-side={key} data-urushi-group={`card.${key}`}>
       <h2 class="comparison-label" {...textCheck(`${key}.label`, 20)}>
         <span>{side.label}</span>
       </h2>
@@ -142,7 +142,7 @@ function CausalTemplate(props: { slide: CausalSlide; index: number }) {
       <SlideHeader slide={slide} index={props.index} />
       <div class="slide-body" {...animationAttributes(slide, 'data-flow')}>
         <div class="causal-flow">
-          <section class="causal-box u-card u-flow-node">
+          <section class="causal-box u-card u-flow-node" data-urushi-group="card.cause">
             <div class="causal-label">CAUSE</div>
             <p class="causal-text" {...textCheck('cause', 48)}>
               {slide.cause}
@@ -157,7 +157,7 @@ function CausalTemplate(props: { slide: CausalSlide; index: number }) {
             ))}
             <div class="causal-arrow u-flow-arrow">→</div>
           </div>
-          <section class="causal-box u-card u-flow-node">
+          <section class="causal-box u-card u-flow-node" data-urushi-group="card.effect">
             <div class="causal-label">EFFECT</div>
             <p class="causal-text" {...textCheck('effect', 48)}>
               {slide.effect}
@@ -182,7 +182,7 @@ function ProcessTemplate(props: { slide: ProcessSlide; index: number }) {
       <div class="slide-body" {...animationAttributes(slide, 'step-in')}>
         <div class="process-steps" style={`--step-count:${slide.steps.length}`}>
           {slide.steps.map((step, index) => (
-            <section class="process-step u-step u-card">
+            <section class="process-step u-step u-card" data-urushi-group={`card.steps[${index}]`}>
               <div class="step-index">{index + 1}</div>
               <h2 class="step-title" {...textCheck(`steps[${index}].title`, 22)}>
                 <span>{step.title}</span>
@@ -213,7 +213,7 @@ function ListTemplate(props: { slide: ListSlide; index: number }) {
       <div class="slide-body" {...animationAttributes(slide, 'assemble')}>
         <div class={`list-grid count-${slide.items.length}`}>
           {slide.items.map((item, index) => (
-            <section class="list-item u-card u-part" data-part>
+            <section class="list-item u-card u-part" data-urushi-group={`card.items[${index}]`} data-part>
               <h2 class="list-item-title" {...textCheck(`items[${index}].title`, 24)}>
                 <span>{item.title}</span>
               </h2>

@@ -38,7 +38,7 @@ export function readBackup(text: string): Project {
     const source = decks[parent - 1];
     if ((i > 0 && !source) || parent > i || (restored ?? 0) > i ||
         (target.kind !== 'deck' && !source?.slides[target.index]) ||
-        (target.kind === 'element' && !findSlideElement(source.slides[target.index], target)) ||
+        (target.kind === 'element' && !findSlideElement(source.slides[target.index], target, source.charts)) ||
         (target.kind === 'transition' && (!canReplay(source, target.index) || !canReplay(decks[i], target.index)))) {
       throw new Error(`v${i + 1} の参照先が見つかりません`);
     }

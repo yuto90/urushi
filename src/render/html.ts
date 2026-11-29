@@ -10,6 +10,7 @@ import { slideCss, tokenCss } from '../tokens/theme.js';
 import { backgroundPaint } from './background.js';
 import { installElementPicker, pickerCss } from './element-picker.js';
 import { deckRuntimeJs } from './runtime.js';
+import { annotateCustomText } from '../custom-text-elements.js';
 import { numericSlideHtml } from './numeric-slide.js';
 
 const require = createRequire(import.meta.url);
@@ -18,7 +19,8 @@ function inlineSafe(text: string): string {
   return text.replace(/<\/script/gi, '<\\/script');
 }
 
-export function renderSlide(deck: Deck, slide: Slide, index: number, animations = builtInAnimations): string {
+export function renderSlide(deck: Deck, slide: Slide, index: number, animations = builtInAnimations, editor = false): string {
+  if (editor && slide.type === 'custom') slide = { ...slide, html: annotateCustomText(slide.html) };
   if (slide.type === 'custom') slide = { ...slide, html: numericSlideHtml(slide, animations) };
   const body = renderToString(slide.type === 'chart'
     ? ChartSlide({ chart: deck.charts!.find((chart) => chart.id === slide.chartId)!, slide, index })
@@ -82,7 +84,7 @@ export function renderDeckHtml(deck: Deck, animationSpecs: AnimationSpec[], opti
     gsap = 'window.gsap=undefined;';
   }
 
-  const slides = deck.slides.map((slide, index) => renderSlide(deck, slide, index, animationSpecs)).join('\n');
+  const slides = deck.slides.map((slide, index) => renderSlide(deck, slide, index, animationSpecs, options.editor)).join('\n');
   const nonce = randomBytes(18).toString('base64');
   const title = escapeHtml(deck.meta.title);
   const specJson = inlineSafe(JSON.stringify(serializableSpecs(animationSpecs)));
