@@ -1,6 +1,5 @@
 import { defaultTreeAdapter as tree, html, parseFragment, serialize, type DefaultTreeAdapterTypes as Nodes } from 'parse5';
 import type { SlideElement } from './slide-elements.js';
-
 import { htmlTextContainers, layerMarker, layersIn, visibleContent } from './custom-html-layers.js';
 export { customLayerContent, customLayerGroups, replaceCustomLayer } from './custom-html-layers.js';
 

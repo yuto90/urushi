@@ -184,6 +184,7 @@ test('closed disclosures and authored links retain interaction during a scoped l
   assert.equal(result, source.replace('display:grid', 'display:grid;gap:20px'));
   assert.throws(() => replaceCustomLayer(source, groups[0], {html: source.replace('example.org', 'new.example')}));
   assert.throws(() => replaceCustomLayer(source, groups[0], {html: source.replace('</section>', "<a href='https://example.org/report'>外部</a></section>")}));
+  assert.throws(() => replaceCustomLayer(source, groups[3], {html: '<a href="https://example.org/report" ping="https://example.org/track">報告書</a>'}));
   assert.match(replaceCustomLayer(source, groups[3], {html: '<a href="https://example.org/report">報告書</a>'}), /報告書<\/a>/);
 });
 

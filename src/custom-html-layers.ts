@@ -114,6 +114,11 @@ export function customLayerContent(source: string, target: Target) {
   return { html: source.slice(loc.startOffset, loc.endOffset) };
 }
 
+function safeLink(value: string) {
+  try { return ['https:', 'http:', 'mailto:', 'tel:'].includes(new URL(value, 'https://urushi.invalid').protocol); }
+  catch { return false; }
+}
+
 const localRef = /^#[\w.:-]+$/u;
 const inlineImage = /^data:image\/(?:png|apng|jpeg|gif|webp|avif|svg\+xml)(?:;[^,]*)?,/i;
 
@@ -127,15 +132,15 @@ function passiveMarkup(root: Nodes.Element, selected: Nodes.Element, descendants
     for (const attr of node.attrs) {
       const name = attr.name.toLowerCase();
       const value = attr.value.trim();
-      if (/^(?:on|data-urushi-|data-pick-)/.test(name) || ['is', 'srcset', 'srcdoc', 'data-check-path'].includes(name)) return false;
+      if (/^(?:on|data-urushi-|data-pick-)/.test(name) || ['is', 'srcset', 'srcdoc', 'ping', 'attributionsrc', 'background', 'data-check-path'].includes(name)) return false;
       if (name === 'src' && !(node.tagName === 'img' && inlineImage.test(value))) return false;
       if (name === 'href') {
         if (node.tagName === 'a') {
           const previous = old?.tagName === 'a' && old.attrs.find(attribute => attribute.name === 'href')?.value;
-          if (previous !== attr.value || !/^(?:#|https?:\/\/|mailto:|tel:)/i.test(value)) return false;
+          if (previous !== attr.value || !safeLink(value)) return false;
         } else if (!(localRef.test(value) || node.tagName === 'image' && inlineImage.test(value))) return false;
       }
-      if (name === 'style' && /[@{}\\]|\/\*/.test(value)) return false;
+      if (name === 'style' && /[@{}\\]|\/\*|(?:image-set|image|src|paint)\s*\(/i.test(value)) return false;
       if ((name === 'style' || node.namespaceURI === html.NS.SVG) && /url\s*\(/i.test(value.replace(/url\(\s*(['"]?)#[\w.:-]+\1\s*\)/gi, ''))) return false;
     }
     if (descendants) {
