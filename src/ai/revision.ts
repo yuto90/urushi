@@ -1,7 +1,7 @@
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import { replaceSlideGroup } from '../slide-groups.js';
-import { replaceCustomText } from '../custom-text-elements.js';
+import { customLayerContent, replaceCustomText } from '../custom-text-elements.js';
 import { replaceChartElement } from '../chart-elements.js';
 import { findSlideElement } from '../slide-elements.js';
 import { backgroundInstruction, writerSchema, type BackgroundPlan } from './background.js';
@@ -45,10 +45,20 @@ export function revisionPrompt(edit: EditRequest, yaml: string, background: Back
     const slide = base.slides[target.index];
     const field = findSlideElement(slide, target, base.charts);
     if (field?.group) {
+      const content = slide.type === 'custom' && field.path.startsWith('html.layer[')
+        ? JSON.stringify(customLayerContent(slide.html, target)) : field.value;
+      let format = '元のキーと型を使い、選択範囲内の内容だけを編集してください。';
+      if (field.path.startsWith('html.layer[')) {
+        format = 'value の html に、選択した要素自身のタグを含む修正後の HTML を入れてください。外側のタグは同じ種類の要素1個に保ち、配置や装飾はその範囲のインライン CSS で指定してください。';
+      } else if (field.path.startsWith('html.card[')) {
+        format = 'html.text[N] は本文、count[N] は表示数値、bar[N] はバーの割合（0〜100）、emphasis はカードの強調（true/false）です。元の本文と数値のキーを保持してください。';
+      } else if (field.group === 'chart') {
+        format = 'presentation はこのページの見出し、注釈、強調する項目名の配列、内訳の表示状態です。データに対応する項目名を使用してください。グラフの定義は棒（bars, unit, 任意でbreakdown）または工程（kind: flow, nodes）を使えます。';
+      }
       return `Urushi のスライド編集。選択された${field.label}だけを修正してください。
-元の内容（JSON）: ${field.value}
+元の内容（JSON）: ${content}
 修正依頼: ${instruction}
-出力は value キー1個の YAML マッピング。value に修正後のオブジェクト全体を入れてください。指定されていない情報を保持し、資料やスライド全体は返さないでください。${field.path.startsWith('html.card[') ? ' html.text[N] は本文、count[N] は表示数値、bar[N] はバーの割合（0〜100）、emphasis はカードの強調（true/false）です。元の本文と数値のキーを保持してください。' : field.group === 'chart' ? ' presentation はこのページの見出し、注釈、強調する項目名の配列、内訳の表示状態です。データに対応する項目名を使用してください。グラフの定義は棒（bars, unit, 任意でbreakdown）または工程（kind: flow, nodes）を使えます。' : ''}`;
+出力は value キー1個の YAML マッピング。value に修正後のオブジェクト全体を入れてください。指定されていない情報を保持し、資料やスライド全体は返さないでください。${format}`;
     }
     const context = slide.type === 'custom' ? { title: slide.title, label: field?.label }
       : slide.type === 'chart' && target.path.startsWith('chart.') ? { slide, chart: base.charts?.find(c => c.id === slide.chartId) } : slide;

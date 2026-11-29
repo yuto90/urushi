@@ -1,3 +1,5 @@
+import { defaultTreeAdapter, parseFragment, serializeOuter } from 'parse5';
+import { customLayerContent } from '../custom-text-elements.js';
 import { findSlideElement } from '../slide-elements.js';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -123,9 +125,33 @@ function mockEdit({ base, target, instruction }: EditRequest, editingBackground:
   if (target.kind === 'element') {
     const field = findSlideElement(base.slides[target.index], target, base.charts);
     if (field?.group) {
-      const value = JSON.parse(String(field.value));
+      const slide = base.slides[target.index];
+      const value = slide.type === 'custom' && field.path.startsWith('html.layer[')
+        ? customLayerContent(slide.html, target) : JSON.parse(String(field.value));
       const quotes = Array.from(instruction.matchAll(/[「『](.+?)[」』]/gu), match => match[1]);
-      if (field.group === 'chart') {
+      if (field.path.startsWith('html.layer[')) {
+        const px = instruction.normalize('NFKC').match(/(?:間隔|余白)を?\s*(\d{1,3})\s*px/i);
+        const [root] = parseFragment(String(value.html)).childNodes;
+        if (!px || !root || !defaultTreeAdapter.isElementNode(root))
+          throw new Error('Mock の HTML レイヤー修正は「間隔を32px」または「余白を24px」で試せます');
+        const property = px[0].startsWith('間隔') ? 'gap' : 'padding';
+        const style = root.attrs.find(attr => attr.name === 'style');
+        const declaration = property + ': ' + px[1] + 'px';
+        if (style) style.value = style.value.trimEnd().replace(/;?$/, '; ') + declaration;
+        else root.attrs.push({ name: 'style', value: declaration });
+        value.html = serializeOuter(root);
+      } else if (field.group === 'section' && field.path !== 'section.chartPlot') {
+        const rows = value.items ?? value.steps ?? value.mechanism ?? value.evidence;
+        if (/逆順|逆に/.test(instruction) && Array.isArray(rows)) rows.reverse();
+        else if (/入れ替|入れ換/.test(instruction) && value.left && value.right)
+          [value.left, value.right] = [value.right, value.left];
+        else if (quotes.length === 2 && quotes[0]) {
+          const revised = JSON.parse(JSON.stringify(value), (_key, item: unknown) =>
+            typeof item === 'string' ? item.replaceAll(quotes[0], () => quotes[1]) : item);
+          return stringify({ value: revised });
+        }
+        else throw new Error('Mock の範囲指定では順序の変更、または「旧表記」を「新表記」にする指示を試せます');
+      } else if (field.group === 'chart' || field.path === 'section.chartPlot') {
         const series = value.bars ?? value.nodes;
         if (value.bars && /(?:降順|大きい順|多い順)/.test(instruction)) {
           value.bars.sort((a: { value: number }, b: { value: number }) => b.value - a.value);
@@ -133,11 +159,11 @@ function mockEdit({ base, target, instruction }: EditRequest, editingBackground:
           value.bars.sort((a: { value: number }, b: { value: number }) => a.value - b.value);
         } else if (/単位/.test(instruction) && quotes[0] && value.bars) value.unit = quotes[0];
         else if (/逆順|逆に/.test(instruction)) series.reverse();
-        else if (value.bars && /(?:最大|一番大き|最も多)/.test(instruction) && /強調|目立/.test(instruction)) {
+        else if (value.presentation && value.bars && /(?:最大|一番大き|最も多)/.test(instruction) && /強調|目立/.test(instruction)) {
           const peak = Math.max(...value.bars.map((bar: { value: number }) => bar.value));
           value.presentation.highlight = value.bars.filter((bar: { value: number }) => bar.value === peak)
             .map((bar: { label: string }) => bar.label);
-        } else if (/内訳/.test(instruction)) value.presentation.showBreakdown = !/隠|非表示/.test(instruction);
+        } else if (value.presentation && /内訳/.test(instruction)) value.presentation.showBreakdown = !/隠|非表示/.test(instruction);
         else throw new Error('Mock で試せるグラフ操作は並べ替え・強調・単位・内訳表示です');
       } else {
         const count = instruction.normalize('NFKC').match(/(\d+(?:\.\d+)?)\s*件/u);

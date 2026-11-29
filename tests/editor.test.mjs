@@ -1022,7 +1022,7 @@ test('select whole chart or card from a child, padding or the keyboard-accessibl
   source.charts[0] = { bars: source.charts[0].bars, ...source.charts[0] };
   const active = page.frameLocator('.deck-frame').locator('.slide.active');
   const scope = page.locator('.composer .scope');
-  const switcher = page.getByRole('combobox', { name: 'カード・グラフを選択' });
+  const switcher = page.getByRole('combobox', { name: '修正する範囲を選択' });
   async function submit(instruction) {
     await page.getByRole('textbox', { name: '修正の依頼' }).fill(instruction);
     const response = page.waitForResponse(r => r.ok() && r.url().endsWith('/yaml'));
@@ -1058,4 +1058,57 @@ test('select whole chart or card from a child, padding or the keyboard-accessibl
   await active.getByRole('button', { name: '対象部門', exact: true }).waitFor();
   await page.getByLabel('表示する版').selectOption('2');
   await active.getByRole('button', { name: '対象', exact: true }).waitFor();
+});
+
+test('climb from a card to its collection and slide, then edit just an authored layout layer', { timeout: 150000 }, async (t) => {
+  const base = await localApi(t);
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const source = parse(await readFile('examples/custom-and-flow.yaml', 'utf8'));
+  const original = source.slides[1].html;
+  const active = page.frameLocator('.deck-frame').locator('.slide.active');
+  const scope = page.locator('.composer .scope');
+  const picker = page.getByRole('combobox', { name: '修正する範囲を選択' });
+  async function send(instruction) {
+    await page.getByRole('textbox', { name: '修正の依頼' }).fill(instruction);
+    const response = page.waitForResponse(r => r.url().endsWith('/yaml') && r.ok());
+    await page.getByRole('button', { name: '送信' }).click();
+    return parse(await (await response).text());
+  }
+
+  await page.goto(base);
+  await page.getByLabel('バックアップを読み込む').setInputFiles({ name: 'saved.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 1, id: 'layers', title: source.meta.title, updatedAt: new Date().toISOString(),
+      messages: [], versions: [{ parent: 0, target: { kind: 'deck' }, yaml: stringify(source) }] })) });
+  await page.locator('.thumb').nth(2).click();
+  await active.getByRole('button', { name: '所有者', exact: true }).click();
+  await page.getByRole('button', { name: 'このカード全体を選択' }).click();
+  await scope.filter({ hasText: 'カード2' }).waitFor();
+  await page.getByRole('button', { name: /カード一覧/ }).click();
+  await scope.filter({ hasText: 'カード一覧' }).waitFor();
+  const v2 = await send('項目の順序を逆にして');
+  assert.deepEqual(v2.slides[2], { ...source.slides[2], items: [...source.slides[2].items].reverse() });
+  assert.deepEqual(v2.slides.slice(0, 2), source.slides.slice(0, 2));
+
+  await page.locator('.thumb').nth(1).click();
+  const grid = active.locator('.custom-frame .u-card').first();
+  await grid.waitFor();
+  const gridPath = await grid.getAttribute('data-urushi-layer');
+  assert.ok(gridPath);
+  await picker.selectOption(gridPath);
+  await active.locator('.custom-frame .u-card[data-urushi-group-selected]').waitFor();
+  const v3 = await send('この領域の間隔を32pxにして');
+  assert.deepEqual(v3.slides[2], v2.slides[2]);
+  assert.deepEqual(v3.slides[0], source.slides[0]);
+  await active.locator('.custom-frame .u-card[style*="32px"]').waitFor();
+  assert.equal(await grid.evaluate(el => getComputedStyle(el).gap), '32px');
+  assert.equal(await grid.locator('h2').allTextContents().then(texts => texts.join('/')), '業務システム/統合基盤/意思決定');
+  await picker.selectOption('slide');
+  await page.frameLocator('.deck-frame').locator('.slide.active[data-urushi-slide-selected]').waitFor();
+  const v4 = await send('見出しを「基盤移行の全体像」に');
+  assert.deepEqual(v4.slides, v3.slides.map((s, i) => i === 1 ? { ...s, title: '基盤移行の全体像' } : s));
+  await page.getByLabel('表示する版').selectOption('1');
+  await active.getByRole('button', { name: '販売・会計・CS' }).waitFor();
+  assert.equal(await grid.evaluate(el => el.style.gap), original.match(/gap: ([^;]+)/)[1]);
 });

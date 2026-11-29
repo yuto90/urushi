@@ -4,7 +4,7 @@ import { chartElements } from './chart-elements.js';
 import type { Chart, Slide } from './schema/index.js';
 
 /** A visible value owned by one slide. Paths match the template's data-check-path. */
-export interface SlideElement { path: string; label: string; value: string | number; group?: 'card' | 'chart' }
+export interface SlideElement { path: string; label: string; value: string | number; group?: 'card' | 'chart' | 'section' }
 
 export function slideElements(slide: Slide, charts?: Chart[]): SlideElement[] {
   const entries: SlideElement[] = [];

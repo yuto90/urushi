@@ -19,7 +19,7 @@ function BarPlot({ chart, slide, keys }: { keys: string[]; chart: Exclude<Chart,
   const anchorX = x(anchor);
   const anchorY = y(chart.bars[anchor]?.value ?? 0);
   const detailPath = (path: string) => slide.showBreakdown ? { 'data-check-path': path } : { 'data-pick-path': path };
-  return <svg viewBox={`0 0 1760 ${viewBoxHeight}`} class="chart-plot" role="group" aria-label={`棒グラフ（${chart.unit}）`}>
+  return <svg viewBox={`0 0 1760 ${viewBoxHeight}`} class="chart-plot" data-urushi-group="section.chartPlot" role="group" aria-label={`棒グラフ（${chart.unit}）`}>
           <text x={left} y="72" class="chart-unit" data-check-path={chart.unit ? 'chart.unit' : undefined}>{chart.unit}</text>
           {[0, 1, 2, 3, 4].map((tick) =>
             <line x1={left} x2={left + width} y1={baseline - tick * 85} y2={baseline - tick * 85} class="chart-grid"/>)}
@@ -48,7 +48,7 @@ function BarPlot({ chart, slide, keys }: { keys: string[]; chart: Exclude<Chart,
 }
 
 function FlowPlot({ chart, slide, keys }: { keys: string[]; chart: Extract<Chart, { kind: 'flow' }>; slide: Milestone }) {
-  return <div class="chart-plot flow-plot" role="group" aria-label="工程図">{chart.nodes.map((node, i) =>
+  return <div class="chart-plot flow-plot" data-urushi-group="section.chartPlot" role="group" aria-label="工程図">{chart.nodes.map((node, i) =>
     <div class="flow-node" data-label={node.label} data-key={keys[i]} style={{ opacity: !slide.highlight?.length || slide.highlight.includes(keys[i]) ? 1 : 0.28 }}>
       <strong data-check-path={`chart.nodes[${i}].label`}>{node.label}</strong>{node.description && <p data-check-path={`chart.nodes[${i}].description`}>{node.description}</p>}
       {i < chart.nodes.length - 1 && <span aria-hidden="true">→</span>}
