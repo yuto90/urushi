@@ -143,7 +143,8 @@ test('background revisions receive their own saved art and element revisions ret
     const result = await fixExistingDeck({ provider, overview: '背景を少し明るくして', deckPath, outDir: dir, target: { kind: 'deck' } });
     assert.ok(result.ok);
     assert.deepEqual(provider.requests[0].edit.base.background, original);
-    assert.ok(provider.requests[0].prompt.includes(original.html ?? 'preset: grid'));
+    const sourceYaml = provider.requests[0].prompt.split('元の版:\n')[1].split('\n修正依頼:')[0];
+    assert.deepEqual(parse(sourceYaml).background, original);
     const fieldProvider = recordingProvider({ value: '朝の潮位' });
     const fieldEdit = await fixExistingDeck({ provider: fieldProvider, overview: '見出しを変更', deckPath,
       outDir: await out(), target: { kind: 'element', index: 0, path: 'title', value: slide.title } });
