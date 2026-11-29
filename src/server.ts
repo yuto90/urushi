@@ -5,7 +5,6 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { z } from 'zod';
 import { AccessError, HostedAuth } from './hosted-auth.js';
 import { configuredProvider, type ProviderName } from './config.js';
-import { loadAnimationCatalog } from './animations/index.js';
 import { prepareEdit, targetSchema } from './ai/revision.js';
 import { parseDeckYaml } from './schema/index.js';
 import { renderDeckHtml, renderStreamFrame, renderThumbnail } from './render/html.js';
@@ -109,7 +108,6 @@ async function serveStatic(response: ServerResponse, pathname: string): Promise<
 }
 
 export async function createEditorServer(defaultProvider: ProviderName, hosted?: HostedAuth) {
-  const animations = await loadAnimationCatalog(process.cwd());
   return createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`);
@@ -164,7 +162,7 @@ export async function createEditorServer(defaultProvider: ProviderName, hosted?:
           }
         }
         const job = newJob(body.overview, provider, owner);
-        void runGenerationJob(job, revision, animations);
+        void runGenerationJob(job, revision);
         sendJson(response, 202, { id: job.id, status: job.status });
         return;
       }
@@ -204,7 +202,7 @@ export async function createEditorServer(defaultProvider: ProviderName, hosted?:
           const index = Number(url.searchParams.get('slide'));
           if (action === 'thumb' && !deck.slides[index]) { sendText(response, 404, '枚数を確認してください'); return; }
           response.setHeader('content-security-policy', 'sandbox allow-scripts');
-          const html = action === 'thumb' ? renderThumbnail(deck, index, animations) : renderDeckHtml(deck, animations, { editor });
+          const html = action === 'thumb' ? renderThumbnail(deck, index, job.animations) : renderDeckHtml(deck, job.animations, { editor });
           sendText(response, 200, html, 'text/html; charset=utf-8');
           return;
         }
@@ -255,6 +253,7 @@ export async function createEditorServer(defaultProvider: ProviderName, hosted?:
           try {
             const rebuilt = await buildAndCheck(deckPath, directory);
             job.deck = rebuilt.build.deck;
+            job.animations = rebuilt.build.animations;
             job.exports = undefined;
             job.exporting = undefined;
             job.result = {

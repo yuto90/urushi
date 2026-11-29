@@ -1,15 +1,35 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { createEditorServer } from '../dist/server.js';
 import { parse, stringify } from 'yaml';
 import { applyReply, prepareEdit, targetSchema } from '../dist/ai/revision.js';
 import { renderSlide } from '../dist/render/html.js';
 import { previewInfo } from '../dist/server-jobs.js';
+import { MockProvider } from '../dist/ai/mock.js';
 
 const item = { title: '同じ見出し', description: '同じ説明' };
 const slide = { type: 'list', title: '一覧', items: [item, item], animation: 'assemble', notes: '発表用' };
 const yaml = stringify({ meta: { title: '一覧' }, slides: [slide, slide], extension: { keep: true } });
 const target = { kind: 'element', index: 1, path: 'items[1].title', value: item.title };
+
+test('mock score edits use the requested destination, ignoring slide numbers and the original score', async () => {
+  const panel = { label: '比較', score: 80, points: ['項目'] };
+  const comparison = { type: 'comparison', title: '案', left: panel, right: panel };
+  const yaml = stringify({ meta: { title: '比較' }, slides: [comparison, comparison] });
+  const revision = { yaml, target: { kind: 'element', index: 1, path: 'right.score', value: 80 } };
+  const mock = new MockProvider();
+  for (const instruction of ['80から90に変更', '2枚目のスコアを「90」に', '８０点から９０点へ']) {
+    const reply = await mock.complete({ edit: prepareEdit(revision, instruction), prompt: '' });
+    const result = parse(applyReply(revision, reply));
+    assert.equal(result.slides[1].right.score, 90);
+    assert.equal(result.slides[1].left.score, 80);
+    assert.equal(result.slides[0].right.score, 80);
+  }
+});
 
 test('an element revision replaces exactly one existing value, including in an aliased deck', () => {
   assert.ok(targetSchema.safeParse(target).success);
@@ -65,5 +85,36 @@ test('editing a custom slide title or a chart annotation preserves the authored 
     const expected = structuredClone(original);
     expected.slides[index][path] = '次の一歩';
     assert.deepEqual(revised, expected);
+  }
+});
+
+test('an imported deck keeps its build-time animation catalog in the editor and download', async (t) => {
+  const root = process.cwd();
+  const temp = await mkdtemp(join(tmpdir(), 'urushi-animation-'));
+  const component = await readFile('urushi.components/fade-rise.mjs', 'utf8');
+  const source = await readFile('examples/product-review.yaml', 'utf8');
+  process.chdir(temp);
+  t.after(async () => { process.chdir(root); await rm(temp, { recursive: true, force: true }); });
+  const server = await createEditorServer('mock');
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const url = 'http://127.0.0.1:' + server.address().port;
+  await mkdir('urushi.components');
+  const file = 'urushi.components/test.mjs';
+  await writeFile(file, component.replace('fade-rise', 'added-after-start'));
+  const deck = parse(source);
+  deck.slides[0].animation = 'added-after-start';
+  const opened = await fetch(url + '/api/render', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ yaml: stringify(deck) }) });
+  assert.equal(opened.status, 201);
+  const { id } = await opened.json();
+  await rm(file);
+  for (const query of ['editor=1', 'download=1']) {
+    const response = await fetch(url + '/api/jobs/' + id + '/html?' + query);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const catalog = JSON.parse(html.match(/window\.__URUSHI_ANIMATIONS__=(.*?);<\/script>/)[1]);
+    assert.equal(catalog['added-after-start'].name, 'added-after-start');
   }
 });

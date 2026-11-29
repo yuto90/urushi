@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { loadAnimationCatalog } from '../animations/index.js';
+import { loadAnimationCatalog, type AnimationSpec } from '../animations/index.js';
 import { checkRenderedDeck, type CheckError } from '../check/index.js';
 import { buildDeck, schemaErrorsFromZod, schemaIssueToCheckError } from '../pipeline.js';
 import { parseDeckYaml, type Deck } from '../schema/index.js';
@@ -34,6 +34,7 @@ interface Options {
   overview: string;
   outDir: string;
   provider?: AiProvider;
+  animations?: AnimationSpec[];
   maxIterations?: number;
   onIteration?: (iteration: LoopIteration) => void;
   onText?: (chars: number) => void;
@@ -51,7 +52,7 @@ async function screenshotInputs(paths: string[], errors: CheckError[]): Promise<
 async function runLoop(options: Options, original?: string, revision?: Revision): Promise<GenerationResult> {
   const outDir = resolve(options.outDir);
   await mkdir(outDir, { recursive: true });
-  const animations = await loadAnimationCatalog(process.cwd());
+  const animations = options.animations ?? await loadAnimationCatalog();
   const provider = options.provider ?? createAiProvider();
   const edit = revision && prepareEdit(revision, options.overview);
   const iterations: LoopIteration[] = [];
@@ -107,7 +108,7 @@ async function runLoop(options: Options, original?: string, revision?: Revision)
       await mkdir(directory, { recursive: true });
       const candidatePath = join(directory, 'deck.yaml');
       await writeFile(candidatePath, yaml);
-      const build = await buildDeck(candidatePath, directory);
+      const build = await buildDeck(candidatePath, directory, animations);
       htmlPath = build.htmlPath;
       options.onPhase?.('check', iteration);
       const check = await checkRenderedDeck(htmlPath, { screenshotsDir: join(directory, 'screenshots') });
